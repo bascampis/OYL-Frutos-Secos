@@ -81,6 +81,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;import androidx.lifecycle.AndroidViewModel
 &nbsp;import androidx.lifecycle.viewModelScope
 &nbsp;import cl.oyl.frutossecos.OylApplication
+&nbsp;import cl.oyl.frutossecos.data.remote.ServerUnavailableException
 &nbsp;import cl.oyl.frutossecos.data.repository.DemoAuthRepository
 &nbsp;import cl.oyl.frutossecos.domain.model.*
 &nbsp;import cl.oyl.frutossecos.domain.validation.LoginValidator
@@ -110,7 +111,8 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;   try {
 &nbsp;    val u = repo.signIn(s.role, s.alias, s.password)
 &nbsp;    if (u != null) onSuccess(u) else _uiState.update { it.copy(generalError = &quot;Correo o contraseña incorrectos.&quot;) }
-&nbsp;   } catch (_: Exception) { _uiState.update { it.copy(generalError = &quot;Error al consultar datos locales.&quot;) } }
+&nbsp;   } catch (e: ServerUnavailableException) { _uiState.update { it.copy(generalError = e.message ?: &quot;No se pudo conectar con el servidor.&quot;) } }
+&nbsp;   catch (_: Exception) { _uiState.update { it.copy(generalError = &quot;No se pudo iniciar sesión. Intenta nuevamente.&quot;) } }
 &nbsp;   finally { _uiState.update { it.copy(isLoading = false) } }
 &nbsp;  }
 &nbsp; }
@@ -138,7 +140,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>

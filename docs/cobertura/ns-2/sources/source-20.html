@@ -5,7 +5,7 @@
 <html id="htmlId">
 <head>
   <meta http-equiv="Content-Type" content="text/html;charset=UTF-8"> 
-  <title>Coverage Report > ClientDao</title>
+  <title>Coverage Report > MapPointDao</title>
   <style type="text/css">
     @import "../../css/coverage.css";
     @import "../../css/idea.min.css";
@@ -22,31 +22,16 @@ Current scope:     <a href="../../index.html">all classes</a>
     <a href="../index.html">cl.oyl.frutossecos.data.local</a>
 </div>
 
-<h1>Coverage Summary for Class: ClientDao (cl.oyl.frutossecos.data.local)</h1>
+<h1>Coverage Summary for Class: MapPointDao (cl.oyl.frutossecos.data.local)</h1>
 
 <table class="coverageStats">
-
 <tr>
   <th class="name">Class</th>
 </tr>
-  <tr>
-    <td class="name">ClientDao$Subclass2</td>
-  </tr>
-  <tr>
-    <td class="name">ClientDao$Subclass2$auxiliary$JzjDnPCj</td>
-  </tr>
-  <tr>
-    <td class="name">ClientDao$Subclass2$auxiliary$JZrCSItk</td>
-  </tr>
-  <tr>
-    <td class="name">ClientDao$Subclass2$auxiliary$NNQsMHoG</td>
-  </tr>
-  <tr>
-    <td class="name">ClientDao$Subclass2$auxiliary$r0QxmdMJ</td>
-  </tr>
 <tr>
-  <td class="name"><strong>Total</strong></td>
+  <td class="name">MapPointDao</td>
 </tr>
+
 </table>
 
 <br/>
@@ -56,249 +41,155 @@ Current scope:     <a href="../../index.html">all classes</a>
 <pre>
 <code class="sourceCode" id="sourceCode">&nbsp;package cl.oyl.frutossecos.data.local
 &nbsp;
+&nbsp;import android.content.Context
 &nbsp;import androidx.room.*
-&nbsp;import androidx.room.migration.Migration
-&nbsp;import androidx.sqlite.db.SupportSQLiteDatabase
 &nbsp;import kotlinx.coroutines.flow.Flow
 &nbsp;
-&nbsp;@Entity(
-&nbsp; tableName = &quot;clients&quot;,
-&nbsp; indices = [
-&nbsp;  Index(value = [&quot;email&quot;], unique = true)
-&nbsp; ]
-&nbsp;)
-&nbsp;data class ClientEntity(
-&nbsp; @PrimaryKey val alias: String,
-&nbsp; val name: String,
-&nbsp; val email: String,
-&nbsp; val phone: String,
-&nbsp; val address: String,
-&nbsp; val salt: String,
-&nbsp; val hash: String
+&nbsp;@Entity(tableName = &quot;map_points&quot;)
+&nbsp;data class MapPointEntity(
+&nbsp;    @PrimaryKey val id: String,
+&nbsp;    val name: String,
+&nbsp;    val type: String,
+&nbsp;    val address: String,
+&nbsp;    val hours: String,
+&nbsp;    val latitude: Double,
+&nbsp;    val longitude: Double,
+&nbsp;    val instructions: String
 &nbsp;)
 &nbsp;
 &nbsp;@Dao
-&nbsp;interface ClientDao {
+&nbsp;interface MapPointDao {
 &nbsp;
-&nbsp; @Query(&quot;SELECT * FROM clients WHERE alias = :alias LIMIT 1&quot;)
-&nbsp; suspend fun byAlias(alias: String): ClientEntity?
+&nbsp;    @Query(&quot;SELECT * FROM map_points ORDER BY type, name&quot;)
+&nbsp;    fun observeAll(): Flow&lt;List&lt;MapPointEntity&gt;&gt;
 &nbsp;
-&nbsp; @Query(&quot;SELECT * FROM clients WHERE email = :email LIMIT 1&quot;)
-&nbsp; suspend fun byEmail(email: String): ClientEntity?
+&nbsp;    @Query(&quot;SELECT COUNT(*) FROM map_points&quot;)
+&nbsp;    suspend fun count(): Int
 &nbsp;
-&nbsp; @Insert(onConflict = OnConflictStrategy.ABORT)
-&nbsp; suspend fun add(client: ClientEntity)
+&nbsp;    @Insert(onConflict = OnConflictStrategy.IGNORE)
+&nbsp;    suspend fun insertAll(points: List&lt;MapPointEntity&gt;)
 &nbsp;
-&nbsp; @Query(
-&nbsp;  &quot;&quot;&quot;
-&nbsp;        UPDATE clients
-&nbsp;        SET name = :name,
-&nbsp;            phone = :phone,
-&nbsp;            address = :address
-&nbsp;        WHERE alias = :alias
-&nbsp;        &quot;&quot;&quot;
-&nbsp; )
-&nbsp; suspend fun updateProfile(
-&nbsp;  alias: String,
-&nbsp;  name: String,
-&nbsp;  phone: String,
-&nbsp;  address: String
-&nbsp; )
-&nbsp; @Query(&quot;UPDATE clients SET name = :name, email = :email, phone = :phone WHERE alias = :alias&quot;)
-&nbsp; suspend fun updateContact(alias: String, name: String, email: String, phone: String)
-&nbsp;}
-&nbsp;
-&nbsp;
-&nbsp;@Entity(tableName = &quot;products&quot;)
-&nbsp;data class ProductEntity(
-&nbsp; @PrimaryKey val id: String,
-&nbsp; val name: String,
-&nbsp; val category: String,
-&nbsp; val description: String,
-&nbsp; val presentation: String,
-&nbsp; val price: Int,
-&nbsp; val stock: Int,
-&nbsp; val active: Boolean = true,
-&nbsp; val imageUrl: String? = null
-&nbsp;)
-&nbsp;
-&nbsp;@Entity(
-&nbsp; tableName = &quot;cart_items&quot;,
-&nbsp; primaryKeys = [&quot;ownerAlias&quot;, &quot;productId&quot;],
-&nbsp; foreignKeys = [
-&nbsp;  ForeignKey(
-&nbsp;   entity = ProductEntity::class,
-&nbsp;   parentColumns = [&quot;id&quot;],
-&nbsp;   childColumns = [&quot;productId&quot;],
-&nbsp;   onDelete = ForeignKey.CASCADE
-&nbsp;  )
-&nbsp; ]
-&nbsp;)
-&nbsp;data class CartItemEntity(
-&nbsp; val ownerAlias: String,
-&nbsp; val productId: String,
-&nbsp; val quantity: Int
-&nbsp;)
-&nbsp;
-&nbsp;data class CartLine(
-&nbsp; @Embedded val item: CartItemEntity,
-&nbsp; @Relation(
-&nbsp;  parentColumn = &quot;productId&quot;,
-&nbsp;  entityColumn = &quot;id&quot;
-&nbsp; )
-&nbsp; val product: ProductEntity
-&nbsp;)
-&nbsp;
-&nbsp;@Dao
-&nbsp;interface CatalogDao {
-&nbsp;
-&nbsp; @Query(&quot;SELECT * FROM products WHERE active = 1 ORDER BY name&quot;)
-&nbsp; fun products(): Flow&lt;List&lt;ProductEntity&gt;&gt;
-&nbsp;
-&nbsp; @Query(&quot;SELECT * FROM products ORDER BY name&quot;)
-&nbsp; fun allProducts(): Flow&lt;List&lt;ProductEntity&gt;&gt;
-&nbsp;
-&nbsp; @Query(&quot;SELECT * FROM products ORDER BY name&quot;)
-&nbsp; suspend fun productList(): List&lt;ProductEntity&gt;
-&nbsp;
-&nbsp; @Query(&quot;SELECT * FROM products WHERE id = :id LIMIT 1&quot;)
-&nbsp; suspend fun getProduct(id: String): ProductEntity?
-&nbsp;
-&nbsp; @Query(&quot;SELECT COUNT(*) FROM products&quot;)
-&nbsp; suspend fun productCount(): Int
-&nbsp;
-&nbsp; @Insert(onConflict = OnConflictStrategy.IGNORE)
-&nbsp; suspend fun seedProducts(values: List&lt;ProductEntity&gt;)
-&nbsp;
-&nbsp; @Upsert
-&nbsp; suspend fun saveProducts(values: List&lt;ProductEntity&gt;)
-&nbsp;
-&nbsp; @Query(&quot;DELETE FROM products WHERE id = :id&quot;)
-&nbsp; suspend fun deleteProduct(id: String)
-&nbsp;
-&nbsp; @Query(
-&nbsp;  &quot;&quot;&quot;
-&nbsp;        SELECT * FROM cart_items
-&nbsp;        WHERE ownerAlias = :alias
-&nbsp;        ORDER BY productId
-&nbsp;        &quot;&quot;&quot;
-&nbsp; )
-&nbsp; fun cartRaw(alias: String): Flow&lt;List&lt;CartItemEntity&gt;&gt;
-&nbsp;
-&nbsp; @Query(
-&nbsp;  &quot;&quot;&quot;
-&nbsp;        SELECT * FROM cart_items
-&nbsp;        WHERE ownerAlias = :alias AND productId = :product
-&nbsp;        LIMIT 1
-&nbsp;        &quot;&quot;&quot;
-&nbsp; )
-&nbsp; suspend fun getCartItem(
-&nbsp;  alias: String,
-&nbsp;  product: String
-&nbsp; ): CartItemEntity?
-&nbsp;
-&nbsp; @Insert(onConflict = OnConflictStrategy.REPLACE)
-&nbsp; suspend fun upsertCart(value: CartItemEntity)
-&nbsp;
-&nbsp; @Query(&quot;DELETE FROM cart_items WHERE ownerAlias = :alias&quot;)
-&nbsp; suspend fun clearCart(alias: String)
-&nbsp;
-&nbsp; @Query(
-&nbsp;  &quot;&quot;&quot;
-&nbsp;        DELETE FROM cart_items
-&nbsp;        WHERE ownerAlias = :alias AND productId = :product
-&nbsp;        &quot;&quot;&quot;
-&nbsp; )
-&nbsp; suspend fun removeCart(
-&nbsp;  alias: String,
-&nbsp;  product: String
-&nbsp; )
-&nbsp;}
-&nbsp;
-&nbsp;// Los pedidos quedan guardados en el celular.
-&nbsp;@Entity(
-&nbsp; tableName = &quot;local_orders&quot;,
-&nbsp; indices = [
-&nbsp;  Index(value = [&quot;clientAlias&quot;])
-&nbsp; ]
-&nbsp;)
-&nbsp;data class LocalOrderEntity(
-&nbsp; @PrimaryKey val id: String,
-&nbsp; val clientAlias: String,
-&nbsp; val createdAt: String,
-&nbsp; val payload: String
-&nbsp;)
-&nbsp;
-&nbsp;@Dao
-&nbsp;interface LocalOrderDao {
-&nbsp;
-&nbsp; @Query(&quot;SELECT * FROM local_orders ORDER BY createdAt DESC&quot;)
-&nbsp; suspend fun all(): List&lt;LocalOrderEntity&gt;
-&nbsp;
-&nbsp; @Query(
-&nbsp;  &quot;&quot;&quot;
-&nbsp;        SELECT * FROM local_orders
-&nbsp;        WHERE clientAlias = :alias
-&nbsp;        ORDER BY createdAt DESC
-&nbsp;        &quot;&quot;&quot;
-&nbsp; )
-&nbsp; suspend fun byOwner(alias: String): List&lt;LocalOrderEntity&gt;
-&nbsp;
-&nbsp; @Query(&quot;SELECT * FROM local_orders WHERE id = :id LIMIT 1&quot;)
-&nbsp; suspend fun byId(id: String): LocalOrderEntity?
-&nbsp;
-&nbsp; @Upsert
-&nbsp; suspend fun save(order: LocalOrderEntity)
-&nbsp;
-&nbsp; @Query(&quot;DELETE FROM local_orders WHERE id = :id&quot;)
-&nbsp; suspend fun delete(id: String)
+&nbsp;    // Actualiza los puntos existentes o inserta los que falten.
+&nbsp;    @Upsert
+&nbsp;    suspend fun saveAll(points: List&lt;MapPointEntity&gt;)
 &nbsp;}
 &nbsp;
 &nbsp;@Database(
-&nbsp; entities = [
-&nbsp;  ClientEntity::class,
-&nbsp;  ProductEntity::class,
-&nbsp;  CartItemEntity::class,
-&nbsp;  LocalOrderEntity::class,
-&nbsp;  UserAvatarEntity::class
-&nbsp; ],
-&nbsp; version = 4,
-&nbsp; exportSchema = false
+&nbsp;    entities = [MapPointEntity::class],
+&nbsp;    version = 1,
+&nbsp;    exportSchema = false
 &nbsp;)
-&nbsp; abstract class OylDatabase : RoomDatabase() {
+&nbsp;abstract class MapPointsDatabase : RoomDatabase() {
 &nbsp;
-&nbsp; abstract fun clientDao(): ClientDao
+&nbsp;    abstract fun points(): MapPointDao
 &nbsp;
-&nbsp; abstract fun catalogDao(): CatalogDao
+&nbsp;    companion object {
+&nbsp;        @Volatile
+&nbsp;        private var instance: MapPointsDatabase? = null
 &nbsp;
-&nbsp; abstract fun orderDao(): LocalOrderDao
-&nbsp;
-&nbsp; abstract fun avatarDao(): AvatarDao
+&nbsp;        fun get(context: Context): MapPointsDatabase {
+&nbsp;            return instance ?: synchronized(this) {
+&nbsp;                instance ?: Room.databaseBuilder(
+&nbsp;                    context.applicationContext,
+&nbsp;                    MapPointsDatabase::class.java,
+&nbsp;                    &quot;oyl_map_points.db&quot;
+&nbsp;                ).build().also {
+&nbsp;                    instance = it
+&nbsp;                }
+&nbsp;            }
+&nbsp;        }
+&nbsp;    }
 &nbsp;}
 &nbsp;
-&nbsp;// Añade la tabla de pedidos sin borrar las tablas anteriores.
-&nbsp;val OYL_MIGRATION_1_2 = object : Migration(1, 2) {
+&nbsp;class MapPointsRepository(
+&nbsp;    private val database: MapPointsDatabase
+&nbsp;) {
+&nbsp;    val points: Flow&lt;List&lt;MapPointEntity&gt;&gt; =
+&nbsp;        database.points().observeAll()
 &nbsp;
-&nbsp; override fun migrate(db: SupportSQLiteDatabase) {
-&nbsp;  db.execSQL(
-&nbsp;   &quot;&quot;&quot;
-&nbsp;            CREATE TABLE IF NOT EXISTS local_orders (
-&nbsp;                id TEXT NOT NULL,
-&nbsp;                clientAlias TEXT NOT NULL,
-&nbsp;                createdAt TEXT NOT NULL,
-&nbsp;                payload TEXT NOT NULL,
-&nbsp;                PRIMARY KEY(id)
+&nbsp;    suspend fun seedDemoPoints() {
+&nbsp;        database.withTransaction {
+&nbsp;            database.points().saveAll(
+&nbsp;                listOf(
+&nbsp;                    MapPointEntity(
+&nbsp;                        id = &quot;DEMO_CENTRO&quot;,
+&nbsp;                        name = &quot;OYL Alameda — Tienda Centro &quot;,
+&nbsp;                        type = &quot;Tienda&quot;,
+&nbsp;                        address = &quot;Sector Metro Universidad de Chile, Santiago Centro.&quot;,
+&nbsp;                        hours = &quot;Lunes a viernes: 09:00 a 19:00. Sábado: 10:00 a 14:00.&quot;,
+&nbsp;                        latitude = -33.4444,
+&nbsp;                        longitude = -70.6504,
+&nbsp;                        instructions = &quot;&quot;&quot;
+&nbsp;                            Punto de demostración del sector Universidad de Chile.
+&nbsp;
+&nbsp;                            Atención simulada: venta de frutos secos, semillas y deshidratados.
+&nbsp;
+&nbsp;                            Para probar Cómo llegar, utiliza el marcador de esta tienda.
+&nbsp;
+&nbsp;                            Ubicación de referencia y horario ficticio. No existe una tienda OYL confirmada en este punto.
+&nbsp;                        &quot;&quot;&quot;.trimIndent()
+&nbsp;                    ),
+&nbsp;
+&nbsp;                    MapPointEntity(
+&nbsp;                        id = &quot;DEMO_NORTE&quot;,
+&nbsp;                        name = &quot;OYL Cal y Canto — Tienda Norte &quot;,
+&nbsp;                        type = &quot;Tienda&quot;,
+&nbsp;                        address = &quot;Sector Metro Puente Cal y Canto, Santiago.&quot;,
+&nbsp;                        hours = &quot;Lunes a sábado: 10:00 a 18:00. Domingo: cerrado.&quot;,
+&nbsp;                        latitude = -33.4325,
+&nbsp;                        longitude = -70.6535,
+&nbsp;                        instructions = &quot;&quot;&quot;
+&nbsp;                            Punto de demostración del sector Cal y Canto.
+&nbsp;
+&nbsp;                            Atención simulada: consulta de productos y compras presenciales.
+&nbsp;
+&nbsp;                            Selecciona este marcador para consultar su ubicación independiente de Tienda Centro.
+&nbsp;
+&nbsp;                            Ubicación de referencia y horario ficticio. No existe una tienda OYL confirmada en este punto.
+&nbsp;                        &quot;&quot;&quot;.trimIndent()
+&nbsp;                    ),
+&nbsp;
+&nbsp;                    MapPointEntity(
+&nbsp;                        id = &quot;DEMO_ORIENTE&quot;,
+&nbsp;                        name = &quot;OYL Baquedano — Retiro Oriente &quot;,
+&nbsp;                        type = &quot;Retiro&quot;,
+&nbsp;                        address = &quot;Sector Metro Baquedano, Santiago.&quot;,
+&nbsp;                        hours = &quot;Lunes a viernes: 11:00 a 18:00. Fin de semana: cerrado.&quot;,
+&nbsp;                        latitude = -33.4372,
+&nbsp;                        longitude = -70.6344,
+&nbsp;                        instructions = &quot;&quot;&quot;
+&nbsp;                            Punto de retiro de demostración del sector Baquedano.
+&nbsp;
+&nbsp;                            Retiro simulado de pedidos previamente confirmados.
+&nbsp;
+&nbsp;                            Para la demostración, presenta el número de pedido que aparece en Mis pedidos.
+&nbsp;
+&nbsp;                            Este punto es ficticio: no acudir para retirar compras reales.
+&nbsp;                        &quot;&quot;&quot;.trimIndent()
+&nbsp;                    ),
+&nbsp;
+&nbsp;                    MapPointEntity(
+&nbsp;                        id = &quot;DEMO_SUR&quot;,
+&nbsp;                        name = &quot;OYL Parque Almagro — Retiro Sur &quot;,
+&nbsp;                        type = &quot;Retiro&quot;,
+&nbsp;                        address = &quot;Sector Parque Almagro, Santiago Centro.&quot;,
+&nbsp;                        hours = &quot;Lunes a sábado: 10:00 a 17:00. Domingo: cerrado.&quot;,
+&nbsp;                        latitude = -33.4524,
+&nbsp;                        longitude = -70.6507,
+&nbsp;                        instructions = &quot;&quot;&quot;
+&nbsp;                            Punto de retiro de demostración del sector Parque Almagro.
+&nbsp;
+&nbsp;                            Retiro simulado de pedidos preparados.
+&nbsp;
+&nbsp;                            Comprueba el estado de la solicitud en Mis pedidos antes del retiro de demostración.
+&nbsp;
+&nbsp;                            Este punto es ficticio: no acudir para retirar compras reales.
+&nbsp;                        &quot;&quot;&quot;.trimIndent()
+&nbsp;                    )
+&nbsp;                )
 &nbsp;            )
-&nbsp;            &quot;&quot;&quot;.trimIndent()
-&nbsp;  )
-&nbsp;
-&nbsp;  db.execSQL(
-&nbsp;   &quot;&quot;&quot;
-&nbsp;            CREATE INDEX IF NOT EXISTS index_local_orders_clientAlias
-&nbsp;            ON local_orders(clientAlias)
-&nbsp;            &quot;&quot;&quot;.trimIndent()
-&nbsp;  )
-&nbsp; }
+&nbsp;        }
+&nbsp;    }
 &nbsp;}
 </code>
 </pre>
@@ -323,7 +214,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>

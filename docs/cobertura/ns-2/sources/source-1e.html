@@ -5,7 +5,7 @@
 <html id="htmlId">
 <head>
   <meta http-equiv="Content-Type" content="text/html;charset=UTF-8"> 
-  <title>Coverage Report > MapPointDao</title>
+  <title>Coverage Report > PromotionDao</title>
   <style type="text/css">
     @import "../../css/coverage.css";
     @import "../../css/idea.min.css";
@@ -22,16 +22,31 @@ Current scope:     <a href="../../index.html">all classes</a>
     <a href="../index.html">cl.oyl.frutossecos.data.local</a>
 </div>
 
-<h1>Coverage Summary for Class: MapPointDao (cl.oyl.frutossecos.data.local)</h1>
+<h1>Coverage Summary for Class: PromotionDao (cl.oyl.frutossecos.data.local)</h1>
 
 <table class="coverageStats">
+
 <tr>
   <th class="name">Class</th>
 </tr>
+  <tr>
+    <td class="name">PromotionDao$Subclass13</td>
+  </tr>
+  <tr>
+    <td class="name">PromotionDao$Subclass13$auxiliary$1TohusDt</td>
+  </tr>
+  <tr>
+    <td class="name">PromotionDao$Subclass13$auxiliary$e7NjovFS</td>
+  </tr>
+  <tr>
+    <td class="name">PromotionDao$Subclass13$auxiliary$nDIgVE9C</td>
+  </tr>
+  <tr>
+    <td class="name">PromotionDao$Subclass13$auxiliary$vRsF1rah</td>
+  </tr>
 <tr>
-  <td class="name">MapPointDao</td>
+  <td class="name"><strong>Total</strong></td>
 </tr>
-
 </table>
 
 <br/>
@@ -45,149 +60,50 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;import androidx.room.*
 &nbsp;import kotlinx.coroutines.flow.Flow
 &nbsp;
-&nbsp;@Entity(tableName = &quot;map_points&quot;)
-&nbsp;data class MapPointEntity(
+&nbsp;@Entity(tableName = &quot;promotions&quot;)
+&nbsp;data class PromotionEntity(
 &nbsp;    @PrimaryKey val id: String,
-&nbsp;    val name: String,
-&nbsp;    val type: String,
-&nbsp;    val address: String,
-&nbsp;    val hours: String,
-&nbsp;    val latitude: Double,
-&nbsp;    val longitude: Double,
-&nbsp;    val instructions: String
+&nbsp;    val title: String,
+&nbsp;    val description: String,
+&nbsp;    val productId: String,
+&nbsp;    val startDate: String,
+&nbsp;    val endDate: String,
+&nbsp;    val active: Boolean = true
 &nbsp;)
 &nbsp;
 &nbsp;@Dao
-&nbsp;interface MapPointDao {
+&nbsp;interface PromotionDao {
 &nbsp;
-&nbsp;    @Query(&quot;SELECT * FROM map_points ORDER BY type, name&quot;)
-&nbsp;    fun observeAll(): Flow&lt;List&lt;MapPointEntity&gt;&gt;
+&nbsp;    @Query(&quot;SELECT * FROM promotions ORDER BY startDate DESC, title&quot;)
+&nbsp;    fun observe(): Flow&lt;List&lt;PromotionEntity&gt;&gt;
 &nbsp;
-&nbsp;    @Query(&quot;SELECT COUNT(*) FROM map_points&quot;)
-&nbsp;    suspend fun count(): Int
-&nbsp;
-&nbsp;    @Insert(onConflict = OnConflictStrategy.IGNORE)
-&nbsp;    suspend fun insertAll(points: List&lt;MapPointEntity&gt;)
-&nbsp;
-&nbsp;    // Actualiza los puntos existentes o inserta los que falten.
 &nbsp;    @Upsert
-&nbsp;    suspend fun saveAll(points: List&lt;MapPointEntity&gt;)
+&nbsp;    suspend fun save(value: PromotionEntity)
 &nbsp;}
 &nbsp;
 &nbsp;@Database(
-&nbsp;    entities = [MapPointEntity::class],
+&nbsp;    entities = [PromotionEntity::class],
 &nbsp;    version = 1,
 &nbsp;    exportSchema = false
 &nbsp;)
-&nbsp;abstract class MapPointsDatabase : RoomDatabase() {
+&nbsp;abstract class PromotionsDatabase : RoomDatabase() {
 &nbsp;
-&nbsp;    abstract fun points(): MapPointDao
+&nbsp;    abstract fun promotionDao(): PromotionDao
 &nbsp;
 &nbsp;    companion object {
 &nbsp;        @Volatile
-&nbsp;        private var instance: MapPointsDatabase? = null
+&nbsp;        private var instance: PromotionsDatabase? = null
 &nbsp;
-&nbsp;        fun get(context: Context): MapPointsDatabase {
+&nbsp;        fun get(context: Context): PromotionsDatabase {
 &nbsp;            return instance ?: synchronized(this) {
 &nbsp;                instance ?: Room.databaseBuilder(
 &nbsp;                    context.applicationContext,
-&nbsp;                    MapPointsDatabase::class.java,
-&nbsp;                    &quot;oyl_map_points.db&quot;
+&nbsp;                    PromotionsDatabase::class.java,
+&nbsp;                    &quot;oyl_promotions.db&quot;
 &nbsp;                ).build().also {
 &nbsp;                    instance = it
 &nbsp;                }
 &nbsp;            }
-&nbsp;        }
-&nbsp;    }
-&nbsp;}
-&nbsp;
-&nbsp;class MapPointsRepository(
-&nbsp;    private val database: MapPointsDatabase
-&nbsp;) {
-&nbsp;    val points: Flow&lt;List&lt;MapPointEntity&gt;&gt; =
-&nbsp;        database.points().observeAll()
-&nbsp;
-&nbsp;    suspend fun seedDemoPoints() {
-&nbsp;        database.withTransaction {
-&nbsp;            database.points().saveAll(
-&nbsp;                listOf(
-&nbsp;                    MapPointEntity(
-&nbsp;                        id = &quot;DEMO_CENTRO&quot;,
-&nbsp;                        name = &quot;OYL Alameda — Tienda Centro &quot;,
-&nbsp;                        type = &quot;Tienda&quot;,
-&nbsp;                        address = &quot;Sector Metro Universidad de Chile, Santiago Centro.&quot;,
-&nbsp;                        hours = &quot;Lunes a viernes: 09:00 a 19:00. Sábado: 10:00 a 14:00.&quot;,
-&nbsp;                        latitude = -33.4444,
-&nbsp;                        longitude = -70.6504,
-&nbsp;                        instructions = &quot;&quot;&quot;
-&nbsp;                            Punto de demostración del sector Universidad de Chile.
-&nbsp;
-&nbsp;                            Atención simulada: venta de frutos secos, semillas y deshidratados.
-&nbsp;
-&nbsp;                            Para probar Cómo llegar, utiliza el marcador de esta tienda.
-&nbsp;
-&nbsp;                            Ubicación de referencia y horario ficticio. No existe una tienda OYL confirmada en este punto.
-&nbsp;                        &quot;&quot;&quot;.trimIndent()
-&nbsp;                    ),
-&nbsp;
-&nbsp;                    MapPointEntity(
-&nbsp;                        id = &quot;DEMO_NORTE&quot;,
-&nbsp;                        name = &quot;OYL Cal y Canto — Tienda Norte &quot;,
-&nbsp;                        type = &quot;Tienda&quot;,
-&nbsp;                        address = &quot;Sector Metro Puente Cal y Canto, Santiago.&quot;,
-&nbsp;                        hours = &quot;Lunes a sábado: 10:00 a 18:00. Domingo: cerrado.&quot;,
-&nbsp;                        latitude = -33.4325,
-&nbsp;                        longitude = -70.6535,
-&nbsp;                        instructions = &quot;&quot;&quot;
-&nbsp;                            Punto de demostración del sector Cal y Canto.
-&nbsp;
-&nbsp;                            Atención simulada: consulta de productos y compras presenciales.
-&nbsp;
-&nbsp;                            Selecciona este marcador para consultar su ubicación independiente de Tienda Centro.
-&nbsp;
-&nbsp;                            Ubicación de referencia y horario ficticio. No existe una tienda OYL confirmada en este punto.
-&nbsp;                        &quot;&quot;&quot;.trimIndent()
-&nbsp;                    ),
-&nbsp;
-&nbsp;                    MapPointEntity(
-&nbsp;                        id = &quot;DEMO_ORIENTE&quot;,
-&nbsp;                        name = &quot;OYL Baquedano — Retiro Oriente &quot;,
-&nbsp;                        type = &quot;Retiro&quot;,
-&nbsp;                        address = &quot;Sector Metro Baquedano, Santiago.&quot;,
-&nbsp;                        hours = &quot;Lunes a viernes: 11:00 a 18:00. Fin de semana: cerrado.&quot;,
-&nbsp;                        latitude = -33.4372,
-&nbsp;                        longitude = -70.6344,
-&nbsp;                        instructions = &quot;&quot;&quot;
-&nbsp;                            Punto de retiro de demostración del sector Baquedano.
-&nbsp;
-&nbsp;                            Retiro simulado de pedidos previamente confirmados.
-&nbsp;
-&nbsp;                            Para la demostración, presenta el número de pedido que aparece en Mis pedidos.
-&nbsp;
-&nbsp;                            Este punto es ficticio: no acudir para retirar compras reales.
-&nbsp;                        &quot;&quot;&quot;.trimIndent()
-&nbsp;                    ),
-&nbsp;
-&nbsp;                    MapPointEntity(
-&nbsp;                        id = &quot;DEMO_SUR&quot;,
-&nbsp;                        name = &quot;OYL Parque Almagro — Retiro Sur &quot;,
-&nbsp;                        type = &quot;Retiro&quot;,
-&nbsp;                        address = &quot;Sector Parque Almagro, Santiago Centro.&quot;,
-&nbsp;                        hours = &quot;Lunes a sábado: 10:00 a 17:00. Domingo: cerrado.&quot;,
-&nbsp;                        latitude = -33.4524,
-&nbsp;                        longitude = -70.6507,
-&nbsp;                        instructions = &quot;&quot;&quot;
-&nbsp;                            Punto de retiro de demostración del sector Parque Almagro.
-&nbsp;
-&nbsp;                            Retiro simulado de pedidos preparados.
-&nbsp;
-&nbsp;                            Comprueba el estado de la solicitud en Mis pedidos antes del retiro de demostración.
-&nbsp;
-&nbsp;                            Este punto es ficticio: no acudir para retirar compras reales.
-&nbsp;                        &quot;&quot;&quot;.trimIndent()
-&nbsp;                    )
-&nbsp;                )
-&nbsp;            )
 &nbsp;        }
 &nbsp;    }
 &nbsp;}
@@ -214,7 +130,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>

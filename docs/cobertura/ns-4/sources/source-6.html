@@ -48,15 +48,15 @@ Current scope:     <a href="../../index.html">all classes</a>
     100%
   </span>
   <span class="absValue">
-    (2/2)
+    (3/3)
   </span>
 </td>
 <td class="coverageStat">
   <span class="percent">
-    62,5%
+    61,5%
   </span>
   <span class="absValue">
-    (10/16)
+    (16/26)
   </span>
 </td>
 <td class="coverageStat">
@@ -64,7 +64,7 @@ Current scope:     <a href="../../index.html">all classes</a>
     100%
   </span>
   <span class="absValue">
-    (9/9)
+    (12/12)
   </span>
 </td>
 </tr>
@@ -78,15 +78,15 @@ Current scope:     <a href="../../index.html">all classes</a>
     100%
   </span>
   <span class="absValue">
-    (2/2)
+    (3/3)
   </span>
 </td>
 <td class="coverageStat">
   <span class="percent">
-    62,5%
+    61,5%
   </span>
   <span class="absValue">
-    (10/16)
+    (16/26)
   </span>
 </td>
 <td class="coverageStat">
@@ -94,7 +94,7 @@ Current scope:     <a href="../../index.html">all classes</a>
     100%
   </span>
   <span class="absValue">
-    (9/9)
+    (12/12)
   </span>
 </td>
 </tr>
@@ -191,6 +191,17 @@ Current scope:     <a href="../../index.html">all classes</a>
 <b class="fc">&nbsp;    } catch (_: Exception) { null }</b>
 <b class="pc">&nbsp;    return parsed?.takeIf { it.isNotBlank() } ?: &quot;Error del servidor (${e.code()})&quot;</b>
 &nbsp;}
+&nbsp;
+&nbsp;/**
+&nbsp; * Mensaje para mostrar en pantalla: el de &quot;no hay conexión con el servidor&quot; o el rechazo del servidor
+&nbsp; * (ambos ya vienen en español); para cualquier otro error se usa [default].
+&nbsp; */
+&nbsp;fun Throwable.userMessage(default: String): String =
+<b class="pc">&nbsp;    if (this is ServerUnavailableException || this is IllegalArgumentException) {</b>
+<b class="pc">&nbsp;        message?.takeIf { it.isNotBlank() } ?: default</b>
+&nbsp;    } else {
+<b class="fc">&nbsp;        default</b>
+&nbsp;    }
 </code>
 </pre>
 </div>
@@ -214,7 +225,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>

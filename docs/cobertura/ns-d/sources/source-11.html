@@ -214,6 +214,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;import androidx.lifecycle.viewModelScope
 &nbsp;import cl.oyl.frutossecos.data.model.LocalProduct
 &nbsp;import cl.oyl.frutossecos.data.model.ProductInputDto
+&nbsp;import cl.oyl.frutossecos.data.remote.userMessage
 &nbsp;import cl.oyl.frutossecos.data.repository.LocalStore
 &nbsp;import kotlinx.coroutines.CancellationException
 &nbsp;import kotlinx.coroutines.launch
@@ -344,9 +345,9 @@ Current scope:     <a href="../../index.html">all classes</a>
 <b class="fc">&nbsp;                products = repository.products()</b>
 &nbsp;            } catch (e: CancellationException) {
 &nbsp;                throw e
-&nbsp;            } catch (_: Exception) {
+&nbsp;            } catch (e: Exception) {
 <b class="fc">&nbsp;                message =</b>
-<b class="fc">&nbsp;                    &quot;No se pudieron cargar los productos locales.&quot;</b>
+<b class="fc">&nbsp;                    e.userMessage(&quot;No se pudieron cargar los productos.&quot;)</b>
 &nbsp;            } finally {
 <b class="fc">&nbsp;                loading = false</b>
 &nbsp;            }
@@ -504,17 +505,17 @@ Current scope:     <a href="../../index.html">all classes</a>
 <b class="fc">&nbsp;                dialogOpen = false</b>
 &nbsp;
 <b class="fc">&nbsp;                message = if (wasEditing) {</b>
-<b class="fc">&nbsp;                    &quot;Producto actualizado en el celular.&quot;</b>
+<b class="fc">&nbsp;                    &quot;Producto actualizado en el servidor.&quot;</b>
 &nbsp;                } else {
-<b class="fc">&nbsp;                    &quot;Producto creado en el celular.&quot;</b>
+<b class="fc">&nbsp;                    &quot;Producto creado en el servidor.&quot;</b>
 &nbsp;                }
 &nbsp;
 <b class="fc">&nbsp;                reloadAfterSave()</b>
 &nbsp;            } catch (e: CancellationException) {
 &nbsp;                throw e
-&nbsp;            } catch (_: Exception) {
+&nbsp;            } catch (e: Exception) {
 <b class="fc">&nbsp;                formError =</b>
-<b class="fc">&nbsp;                    &quot;No se pudo guardar el producto local.&quot;</b>
+<b class="fc">&nbsp;                    e.userMessage(&quot;No se pudo guardar el producto.&quot;)</b>
 &nbsp;            } finally {
 <b class="fc">&nbsp;                saving = false</b>
 &nbsp;            }
@@ -556,9 +557,9 @@ Current scope:     <a href="../../index.html">all classes</a>
 <b class="fc">&nbsp;                reloadAfterSave()</b>
 &nbsp;            } catch (e: CancellationException) {
 &nbsp;                throw e
-&nbsp;            } catch (_: Exception) {
+&nbsp;            } catch (e: Exception) {
 <b class="fc">&nbsp;                message =</b>
-<b class="fc">&nbsp;                    &quot;No se pudo cambiar el estado del producto.&quot;</b>
+<b class="fc">&nbsp;                    e.userMessage(&quot;No se pudo cambiar el estado del producto.&quot;)</b>
 &nbsp;            } finally {
 <b class="fc">&nbsp;                saving = false</b>
 &nbsp;            }
@@ -635,7 +636,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>

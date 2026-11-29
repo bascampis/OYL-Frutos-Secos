@@ -161,6 +161,17 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;    } catch (_: Exception) { null }
 &nbsp;    return parsed?.takeIf { it.isNotBlank() } ?: &quot;Error del servidor (${e.code()})&quot;
 &nbsp;}
+&nbsp;
+&nbsp;/**
+&nbsp; * Mensaje para mostrar en pantalla: el de &quot;no hay conexión con el servidor&quot; o el rechazo del servidor
+&nbsp; * (ambos ya vienen en español); para cualquier otro error se usa [default].
+&nbsp; */
+&nbsp;fun Throwable.userMessage(default: String): String =
+&nbsp;    if (this is ServerUnavailableException || this is IllegalArgumentException) {
+&nbsp;        message?.takeIf { it.isNotBlank() } ?: default
+&nbsp;    } else {
+&nbsp;        default
+&nbsp;    }
 </code>
 </pre>
 </div>
@@ -184,7 +195,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>

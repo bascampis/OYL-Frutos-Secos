@@ -64,7 +64,7 @@ Current scope:     <a href="../../index.html">all classes</a>
     0%
   </span>
   <span class="absValue">
-    (0/41)
+    (0/42)
   </span>
 </td>
 </tr>
@@ -530,7 +530,7 @@ Current scope:     <a href="../../index.html">all classes</a>
     0%
   </span>
   <span class="absValue">
-    (0/219)
+    (0/220)
   </span>
 </td>
 </tr>
@@ -559,6 +559,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;import androidx.navigation.NavController
 &nbsp;import cl.oyl.frutossecos.data.model.LocalOrder
 &nbsp;import cl.oyl.frutossecos.data.model.OrderStatusDto
+&nbsp;import cl.oyl.frutossecos.data.remote.userMessage
 &nbsp;import cl.oyl.frutossecos.data.repository.LocalStore
 &nbsp;import cl.oyl.frutossecos.domain.checkout.formatOrderDate
 &nbsp;import cl.oyl.frutossecos.ui.components.OylBottomBar
@@ -616,8 +617,9 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;            }
 &nbsp;        } catch (e: CancellationException) {
 &nbsp;            throw e
-&nbsp;        } catch (_: Exception) {
-<b class="nc">&nbsp;            error = &quot;No se pudieron consultar los pedidos locales.&quot;</b>
+&nbsp;        } catch (e: Exception) {
+<b class="nc">&nbsp;            orders = emptyList()</b>
+<b class="nc">&nbsp;            error = e.userMessage(&quot;No se pudieron consultar los pedidos.&quot;)</b>
 &nbsp;        } finally {
 <b class="nc">&nbsp;            loading = false</b>
 &nbsp;        }
@@ -709,13 +711,13 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;                    )
 <b class="nc">&nbsp;                }</b>
 <b class="nc">&nbsp;            }</b>
-&nbsp;
+<b class="nc">&nbsp;</b>
 <b class="nc">&nbsp;            Text(</b>
 <b class="nc">&nbsp;                text = &quot;${orders.size} pedidos · $completedCount completados&quot;,</b>
 <b class="nc">&nbsp;                style = MaterialTheme.typography.bodySmall,</b>
 <b class="nc">&nbsp;                color = MaterialTheme.colorScheme.secondary</b>
-&nbsp;            )
-&nbsp;
+<b class="nc">&nbsp;            )</b>
+<b class="nc">&nbsp;</b>
 <b class="nc">&nbsp;            if (loading) {</b>
 <b class="nc">&nbsp;                LinearProgressIndicator(</b>
 <b class="nc">&nbsp;                    modifier = Modifier.fillMaxWidth()</b>
@@ -913,9 +915,10 @@ Current scope:     <a href="../../index.html">all classes</a>
 <b class="nc">&nbsp;                                                                &quot;Pedido #${updated.id.take(8).uppercase()}: ${updated.status}.&quot;</b>
 &nbsp;                                                        } catch (e: CancellationException) {
 &nbsp;                                                            throw e
-&nbsp;                                                        } catch (_: Exception) {
-<b class="nc">&nbsp;                                                            error =</b>
+&nbsp;                                                        } catch (e: Exception) {
+<b class="nc">&nbsp;                                                            error = e.userMessage(</b>
 <b class="nc">&nbsp;                                                                &quot;No se pudo cambiar el estado. Actualiza la lista y vuelve a intentarlo.&quot;</b>
+&nbsp;                                                            )
 &nbsp;                                                        } finally {
 <b class="nc">&nbsp;                                                            updatingId = null</b>
 &nbsp;                                                        }
@@ -973,7 +976,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>

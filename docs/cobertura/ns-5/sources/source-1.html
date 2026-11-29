@@ -53,10 +53,10 @@ Current scope:     <a href="../../index.html">all classes</a>
 </td>
 <td class="coverageStat">
   <span class="percent">
-    90%
+    89,3%
   </span>
   <span class="absValue">
-    (27/30)
+    (25/28)
   </span>
 </td>
 <td class="coverageStat">
@@ -64,7 +64,7 @@ Current scope:     <a href="../../index.html">all classes</a>
     100%
   </span>
   <span class="absValue">
-    (106/106)
+    (100/100)
   </span>
 </td>
 </tr>
@@ -95,10 +95,10 @@ Current scope:     <a href="../../index.html">all classes</a>
 </td>
 <td class="coverageStat">
   <span class="percent">
-    90%
+    89,3%
   </span>
   <span class="absValue">
-    (27/30)
+    (25/28)
   </span>
 </td>
 <td class="coverageStat">
@@ -106,7 +106,7 @@ Current scope:     <a href="../../index.html">all classes</a>
     100%
   </span>
   <span class="absValue">
-    (106/106)
+    (100/100)
   </span>
 </td>
 </tr>
@@ -122,7 +122,6 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;import cl.oyl.frutossecos.data.local.CartItemEntity
 &nbsp;import cl.oyl.frutossecos.data.local.CatalogDao
 &nbsp;import cl.oyl.frutossecos.data.local.ProductEntity
-&nbsp;import cl.oyl.frutossecos.data.remote.ApiException
 &nbsp;import cl.oyl.frutossecos.data.remote.RemoteRepository
 &nbsp;import kotlinx.coroutines.CancellationException
 &nbsp;import kotlinx.coroutines.flow.Flow
@@ -211,15 +210,11 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;
 &nbsp;  /**
 &nbsp;  * Descarga el catálogo desde catalog-service (Spring Boot) y actualiza la copia local en Room.
-&nbsp;  * Devuelve false si el servidor no responde; en ese caso se usa lo que ya hay en Room.
+&nbsp;  * Devuelve false si el servidor no responde; en ese caso no se siembran productos locales y la
+&nbsp;  * pantalla debe avisar que no hay conexión con el servidor.
 &nbsp;  */
 &nbsp; suspend fun syncFromServer(): Boolean {
-<b class="fc">&nbsp;  val list = remote.products().getOrNull()</b>
-&nbsp;
-<b class="fc">&nbsp;  if (list == null) {</b>
-<b class="fc">&nbsp;   refreshLocalCatalog()</b>
-<b class="fc">&nbsp;   return false</b>
-&nbsp;  }
+<b class="fc">&nbsp;  val list = remote.products().getOrNull() ?: return false</b>
 &nbsp;
 <b class="fc">&nbsp;  dao.saveProducts(</b>
 <b class="fc">&nbsp;   list.map {</b>
@@ -246,14 +241,9 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp; suspend fun adjustStock(productId: String, delta: Int): Boolean {
 <b class="fc">&nbsp;  val p = dao.getProduct(productId) ?: return false</b>
 &nbsp;
-&nbsp;  // Primero el microservicio; si está apagado, se ajusta solo en Room.
+&nbsp;  // El microservicio decide el stock. Si está apagado o rechaza el cambio, no se modifica nada.
 <b class="fc">&nbsp;  val result = remote.adjustStock(productId, delta)</b>
-<b class="fc">&nbsp;  val failure = result.exceptionOrNull()</b>
-&nbsp;
-<b class="fc">&nbsp;  if (failure is ApiException) return false</b>
-&nbsp;
-<b class="fc">&nbsp;  val target = result.getOrNull()?.stock</b>
-<b class="fc">&nbsp;   ?: (p.stock + delta).coerceAtLeast(0)</b>
+<b class="fc">&nbsp;  val target = result.getOrNull()?.stock ?: return false</b>
 &nbsp;
 <b class="fc">&nbsp;  if (target == p.stock) return false</b>
 <b class="fc">&nbsp;  dao.saveProducts(listOf(p.copy(stock = target)))</b>
@@ -319,7 +309,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>

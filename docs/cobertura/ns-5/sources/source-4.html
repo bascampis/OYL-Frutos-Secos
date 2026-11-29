@@ -98,8 +98,9 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;import cl.oyl.frutossecos.data.remote.RemoteRepository
 &nbsp;import cl.oyl.frutossecos.data.remote.ServerUnavailableException
 &nbsp;import com.google.gson.Gson
-&nbsp;import java.time.Instant
-&nbsp;import java.util.UUID
+&nbsp;
+&nbsp;private const val SERVER_DOWN_MESSAGE =
+&nbsp;    &quot;No se pudo conectar con el servidor. Revisa que Spring Boot esté encendido.&quot;
 &nbsp;
 &nbsp;object LocalStore {
 &nbsp;
@@ -115,9 +116,10 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;}
 &nbsp;
 &nbsp;/**
-&nbsp; * Repositorio de la tienda: los microservicios son la fuente de verdad y Room guarda una copia local.
-&nbsp; * - Lecturas: se consulta el servidor y se actualiza Room; si no hay conexión se usa Room.
-&nbsp; * - Escrituras: se envían primero al servidor; si está apagado, se aplican solo en Room.
+&nbsp; * Repositorio de la tienda: los microservicios son la única fuente de verdad y Room solo guarda una copia.
+&nbsp; * - Lecturas: se consulta el servidor y se actualiza Room; si no hay conexión, la operación falla
+&nbsp; *   con [ServerUnavailableException] (no se muestran datos de Room).
+&nbsp; * - Escrituras: se envían al servidor; si está apagado, la operación falla y no se guarda nada.
 &nbsp; * - Si el servidor rechaza la operación (stock insuficiente, datos inválidos), se muestra su mensaje.
 &nbsp; */
 &nbsp;class LocalStoreRepository(
@@ -126,30 +128,37 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;) {
 &nbsp;    private val gson = Gson()
 &nbsp;
-&nbsp;    // Evita esperar timeouts en cada llamada cuando el servidor está apagado.
+&nbsp;    // Evita esperar timeouts en llamadas seguidas cuando el servidor está apagado (ventana corta,
+&nbsp;    // para que al levantar el backend la app responda de inmediato).
 &nbsp;    private var downUntil = 0L
 &nbsp;    private var nextCatalogSyncAt = 0L
 &nbsp;
 &nbsp;    private suspend fun &lt;T&gt; remoteCall(block: suspend () -&gt; Result&lt;T&gt;): Result&lt;T&gt; {
 &nbsp;        if (System.currentTimeMillis() &lt; downUntil) {
-&nbsp;            return Result.failure(ServerUnavailableException(&quot;Servidor no disponible&quot;))
+&nbsp;            return Result.failure(ServerUnavailableException(SERVER_DOWN_MESSAGE))
 &nbsp;        }
 &nbsp;        val result = block()
 &nbsp;        if (result.exceptionOrNull() is ServerUnavailableException) {
-&nbsp;            downUntil = System.currentTimeMillis() + 15_000
+&nbsp;            downUntil = System.currentTimeMillis() + 1_500
 &nbsp;        }
 &nbsp;        return result
 &nbsp;    }
 &nbsp;
-&nbsp;    /** El servidor rechazó la operación: se propaga su mensaje. Si no hay conexión, devuelve null. */
+&nbsp;    /**
+&nbsp;     * Convierte un fallo en el error que verá la pantalla: si no hay conexión se conserva
+&nbsp;     * [ServerUnavailableException]; si el servidor rechazó la operación, se propaga su mensaje.
+&nbsp;     * Devuelve null si la llamada fue exitosa.
+&nbsp;     */
 &nbsp;    private fun &lt;T&gt; Result&lt;T&gt;.rejectionOrNull(): Exception? {
 &nbsp;        val failure = exceptionOrNull() ?: return null
-&nbsp;        return if (failure is ServerUnavailableException) null else IllegalArgumentException(failure.message)
+&nbsp;        return if (failure is ServerUnavailableException) failure else IllegalArgumentException(failure.message)
 &nbsp;    }
 &nbsp;
 &nbsp;    private suspend fun syncProducts() {
 &nbsp;        if (System.currentTimeMillis() &lt; nextCatalogSyncAt) return
-&nbsp;        val list = remoteCall { remote.products() }.getOrNull() ?: return
+&nbsp;        val result = remoteCall { remote.products() }
+&nbsp;        result.rejectionOrNull()?.let { throw it }
+&nbsp;        val list = result.getOrThrow()
 &nbsp;        nextCatalogSyncAt = System.currentTimeMillis() + 3_000
 &nbsp;        catalog.saveProducts(list.map { it.toEntity() })
 &nbsp;    }
@@ -163,9 +172,8 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;    suspend fun products(): List&lt;LocalProduct&gt; {
 &nbsp;        syncProducts()
 &nbsp;
+&nbsp;        // Los productos vienen del servidor (catalog-service ya los siembra con data.sql).
 &nbsp;        return database.withTransaction {
-&nbsp;            CatalogRepository(catalog).seedDemoProducts()
-&nbsp;
 &nbsp;            catalog.productList().map {
 &nbsp;                it.toModel()
 &nbsp;            }
@@ -275,13 +283,8 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;        val remoteResult = remoteCall { remote.placeOrder(request) }
 &nbsp;        remoteResult.rejectionOrNull()?.let { throw it }
 &nbsp;
-&nbsp;        val serverOrder = remoteResult.getOrNull()
-&nbsp;        return if (serverOrder != null) {
-&nbsp;            saveServerOrder(serverOrder)
-&nbsp;        } else {
-&nbsp;            // Sin conexión: se registra solo en Room.
-&nbsp;            localOrder(request)
-&nbsp;        }
+&nbsp;        // Sin conexión ya se lanzó el error arriba: un pedido solo existe si el servidor lo registró.
+&nbsp;        return saveServerOrder(remoteResult.getOrThrow())
 &nbsp;    }
 &nbsp;
 &nbsp;    private suspend fun saveServerOrder(order: LocalOrder): LocalOrder {
@@ -300,94 +303,6 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;
 &nbsp;            ordersDao.save(order.toEntity())
 &nbsp;            catalog.clearCart(order.clientAlias)
-&nbsp;
-&nbsp;            order
-&nbsp;        }
-&nbsp;    }
-&nbsp;
-&nbsp;    private suspend fun localOrder(
-&nbsp;        request: LocalOrderRequest
-&nbsp;    ): LocalOrder {
-&nbsp;        return database.withTransaction {
-&nbsp;            require(request.clientAlias.isNotBlank()) {
-&nbsp;                &quot;Inicia sesión para comprar.&quot;
-&nbsp;            }
-&nbsp;
-&nbsp;            require(request.items.isNotEmpty()) {
-&nbsp;                &quot;El carrito está vacío.&quot;
-&nbsp;            }
-&nbsp;
-&nbsp;            val quantities = linkedMapOf&lt;String, Long&gt;()
-&nbsp;
-&nbsp;            request.items.forEach { item -&gt;
-&nbsp;                require(item.quantity &gt; 0) {
-&nbsp;                    &quot;La cantidad debe ser mayor que cero.&quot;
-&nbsp;                }
-&nbsp;
-&nbsp;                quantities[item.productId] =
-&nbsp;                    (quantities[item.productId] ?: 0L) +
-&nbsp;                            item.quantity.toLong()
-&nbsp;            }
-&nbsp;
-&nbsp;            var total = 0L
-&nbsp;
-&nbsp;            val lines = quantities.entries.mapIndexed {
-&nbsp;                    index, entry -&gt;
-&nbsp;
-&nbsp;                val productId = entry.key
-&nbsp;                val quantity = entry.value
-&nbsp;
-&nbsp;                val product = catalog.getProduct(productId)
-&nbsp;                    ?: error(&quot;Producto $productId no encontrado.&quot;)
-&nbsp;
-&nbsp;                require(product.active) {
-&nbsp;                    &quot;${product.name} ya no está disponible.&quot;
-&nbsp;                }
-&nbsp;
-&nbsp;                require(quantity &lt;= product.stock.toLong()) {
-&nbsp;                    &quot;Stock insuficiente para ${product.name}.&quot;
-&nbsp;                }
-&nbsp;
-&nbsp;                require(product.price &gt; 0) {
-&nbsp;                    &quot;Precio inválido para ${product.name}.&quot;
-&nbsp;                }
-&nbsp;
-&nbsp;                total += product.price.toLong() * quantity
-&nbsp;
-&nbsp;                require(total &lt;= Int.MAX_VALUE.toLong()) {
-&nbsp;                    &quot;El total supera el máximo permitido.&quot;
-&nbsp;                }
-&nbsp;
-&nbsp;                catalog.saveProducts(
-&nbsp;                    listOf(
-&nbsp;                        product.copy(
-&nbsp;                            stock = product.stock - quantity.toInt()
-&nbsp;                        )
-&nbsp;                    )
-&nbsp;                )
-&nbsp;
-&nbsp;                LocalOrderLine(
-&nbsp;                    id = index.toLong(),
-&nbsp;                    productId = product.id,
-&nbsp;                    productName = product.name,
-&nbsp;                    quantity = quantity.toInt(),
-&nbsp;                    unitPrice = product.price
-&nbsp;                )
-&nbsp;            }
-&nbsp;
-&nbsp;            val order = LocalOrder(
-&nbsp;                id = UUID.randomUUID().toString(),
-&nbsp;                clientAlias = request.clientAlias,
-&nbsp;                createdAt = Instant.now().toString(),
-&nbsp;                total = total.toInt(),
-&nbsp;                status = &quot;Pendiente de Validación&quot;,
-&nbsp;                fulfillment = request.fulfillment,
-&nbsp;                lines = lines
-&nbsp;            )
-&nbsp;
-&nbsp;            ordersDao.save(order.toEntity())
-&nbsp;
-&nbsp;            catalog.clearCart(request.clientAlias)
 &nbsp;
 &nbsp;            order
 &nbsp;        }
@@ -415,8 +330,9 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;        }
 &nbsp;
 &nbsp;        val failure = remoteCall { remote.cancelOrder(id) }.exceptionOrNull()
-&nbsp;        if (failure is ApiException &amp;&amp; failure.code != 404) {
-&nbsp;            throw IllegalArgumentException(failure.message)
+&nbsp;        // 404: el servidor ya no tenía el pedido; basta con quitarlo de Room. Sin conexión no se cancela.
+&nbsp;        if (failure != null &amp;&amp; !(failure is ApiException &amp;&amp; failure.code == 404)) {
+&nbsp;            throw if (failure is ServerUnavailableException) failure else IllegalArgumentException(failure.message)
 &nbsp;        }
 &nbsp;
 &nbsp;        database.withTransaction {
@@ -433,25 +349,17 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;    }
 &nbsp;
 &nbsp;    suspend fun allOrders(): List&lt;LocalOrder&gt; {
-&nbsp;        remoteCall { remote.allOrders() }.getOrNull()?.let { list -&gt;
-&nbsp;            cacheOrders(list)
-&nbsp;            return list
-&nbsp;        }
+&nbsp;        val result = remoteCall { remote.allOrders() }
+&nbsp;        result.rejectionOrNull()?.let { throw it }
 &nbsp;
-&nbsp;        return ordersDao.all().map {
-&nbsp;            it.toModel()
-&nbsp;        }
+&nbsp;        return result.getOrThrow().also { cacheOrders(it) }
 &nbsp;    }
 &nbsp;
 &nbsp;    suspend fun orders(alias: String): List&lt;LocalOrder&gt; {
-&nbsp;        remoteCall { remote.ordersOf(alias) }.getOrNull()?.let { list -&gt;
-&nbsp;            cacheOrders(list)
-&nbsp;            return list
-&nbsp;        }
+&nbsp;        val result = remoteCall { remote.ordersOf(alias) }
+&nbsp;        result.rejectionOrNull()?.let { throw it }
 &nbsp;
-&nbsp;        return ordersDao.byOwner(alias).map {
-&nbsp;            it.toModel()
-&nbsp;        }
+&nbsp;        return result.getOrThrow().also { cacheOrders(it) }
 &nbsp;    }
 &nbsp;
 &nbsp;    private suspend fun cacheOrders(list: List&lt;LocalOrder&gt;) {
@@ -465,37 +373,10 @@ Current scope:     <a href="../../index.html">all classes</a>
 &nbsp;        val remoteResult = remoteCall { remote.setOrderStatus(id, value.status) }
 &nbsp;        remoteResult.rejectionOrNull()?.let { throw it }
 &nbsp;
-&nbsp;        remoteResult.getOrNull()?.let { updated -&gt;
-&nbsp;            ordersDao.save(updated.toEntity())
-&nbsp;            return updated
-&nbsp;        }
-&nbsp;
-&nbsp;        return database.withTransaction {
-&nbsp;            val current = ordersDao.byId(id)?.toModel()
-&nbsp;                ?: error(&quot;Pedido no encontrado.&quot;)
-&nbsp;
-&nbsp;            val nextStatus = when (current.status) {
-&nbsp;                &quot;Pendiente de Validación&quot; -&gt; &quot;Confirmado&quot;
-&nbsp;                &quot;Confirmado&quot; -&gt; &quot;Preparado&quot;
-&nbsp;                &quot;Preparado&quot; -&gt; &quot;Entregado&quot;
-&nbsp;                else -&gt; null
-&nbsp;            }
-&nbsp;
-&nbsp;            require(
-&nbsp;                value.status == current.status ||
-&nbsp;                        value.status == nextStatus
-&nbsp;            ) {
-&nbsp;                &quot;Cambio de estado no permitido.&quot;
-&nbsp;            }
-&nbsp;
-&nbsp;            val updated = current.copy(
-&nbsp;                status = value.status
-&nbsp;            )
-&nbsp;
-&nbsp;            ordersDao.save(updated.toEntity())
-&nbsp;
-&nbsp;            updated
-&nbsp;        }
+&nbsp;        // El servidor valida y aplica el cambio de estado; Room solo guarda la copia.
+&nbsp;        val updated = remoteResult.getOrThrow()
+&nbsp;        ordersDao.save(updated.toEntity())
+&nbsp;        return updated
 &nbsp;    }
 &nbsp;
 &nbsp;    private fun ProductEntity.toModel(): LocalProduct {
@@ -565,7 +446,7 @@ Current scope:     <a href="../../index.html">all classes</a>
 
 <div class="footer">
     
-    <div style="float:right;">generated on 2026-11-21 12:49</div>
+    <div style="float:right;">generated on 2026-11-29 17:20</div>
 </div>
 </body>
 </html>
