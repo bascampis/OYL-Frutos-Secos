@@ -9,6 +9,7 @@ import cl.oyl.frutossecos.data.model.LocalOrder
 import cl.oyl.frutossecos.data.model.LocalOrderLine
 import cl.oyl.frutossecos.data.model.LocalProduct
 import cl.oyl.frutossecos.data.remote.RemoteRepository
+import cl.oyl.frutossecos.data.remote.ServerUnavailableException
 import cl.oyl.frutossecos.data.repository.LocalStoreRepository
 import io.mockk.coEvery
 import io.mockk.every
@@ -66,4 +67,14 @@ suspend fun expectRejection(message: String? = null, block: suspend () -> Unit) 
         return
     }
     fail("Se esperaba un IllegalArgumentException")
+}
+
+/** Comprueba que el bloque falla con ServerUnavailableException (backend apagado). */
+suspend fun expectServerDown(block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (e: ServerUnavailableException) {
+        return
+    }
+    fail("Se esperaba un ServerUnavailableException")
 }

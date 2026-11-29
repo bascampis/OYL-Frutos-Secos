@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.SharedPreferences
 import cl.oyl.frutossecos.MainDispatcherRule
 import cl.oyl.frutossecos.OylApplication
+import cl.oyl.frutossecos.data.remote.ServerUnavailableException
 import cl.oyl.frutossecos.data.repository.LocalAuthRepository
 import cl.oyl.frutossecos.domain.model.DemoUser
 import cl.oyl.frutossecos.domain.model.UserRole
@@ -77,7 +78,19 @@ class LoginRegisterSessionViewModelTest {
         val vm = LoginViewModel(app)
         vm.useDemoCredentials()
         vm.signIn { }
-        assertEquals("Error al consultar datos locales.", vm.uiState.value.generalError)
+        assertEquals("No se pudo iniciar sesión. Intenta nuevamente.", vm.uiState.value.generalError)
+    }
+
+    @Test fun login_serverDownShowsConnectionError() {
+        val message = "No se pudo conectar con el servidor. Revisa que Spring Boot esté encendido."
+        coEvery { auth.signIn(any(), any(), any()) } throws ServerUnavailableException(message)
+        val vm = LoginViewModel(app)
+        vm.useDemoCredentials()
+        var called = false
+        vm.signIn { called = true }
+        assertFalse(called)
+        assertEquals(message, vm.uiState.value.generalError)
+        assertFalse(vm.uiState.value.isLoading)
     }
 
     // ---------- Register ----------

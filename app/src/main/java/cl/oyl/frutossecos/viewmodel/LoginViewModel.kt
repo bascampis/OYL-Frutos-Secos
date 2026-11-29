@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cl.oyl.frutossecos.OylApplication
+import cl.oyl.frutossecos.data.remote.ServerUnavailableException
 import cl.oyl.frutossecos.data.repository.DemoAuthRepository
 import cl.oyl.frutossecos.domain.model.*
 import cl.oyl.frutossecos.domain.validation.LoginValidator
@@ -33,7 +34,8 @@ class LoginViewModel(application: Application): AndroidViewModel(application) {
    try {
     val u = repo.signIn(s.role, s.alias, s.password)
     if (u != null) onSuccess(u) else _uiState.update { it.copy(generalError = "Correo o contraseña incorrectos.") }
-   } catch (_: Exception) { _uiState.update { it.copy(generalError = "Error al consultar datos locales.") } }
+   } catch (e: ServerUnavailableException) { _uiState.update { it.copy(generalError = e.message ?: "No se pudo conectar con el servidor.") } }
+   catch (_: Exception) { _uiState.update { it.copy(generalError = "No se pudo iniciar sesión. Intenta nuevamente.") } }
    finally { _uiState.update { it.copy(isLoading = false) } }
   }
  }

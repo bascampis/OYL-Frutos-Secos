@@ -108,12 +108,15 @@ fun CatalogScreen(
         }
     }
 
-    LaunchedEffect(repo) {
-        // Descarga el catálogo desde catalog-service; sin conexión usa la copia local.
-        repo.syncFromServer()
+    var serverDown by remember { mutableStateOf(false) }
+    var retryCount by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(repo, retryCount) {
+        // Descarga el catálogo desde catalog-service; sin conexión no se muestran productos.
+        serverDown = !repo.syncFromServer()
     }
 
-    val filteredProducts = products.filter { product ->
+    val filteredProducts = if (serverDown) emptyList() else products.filter { product ->
         val matchesCategory =
             category == "Todos" ||
                     product.category.equals(category, ignoreCase = true)
@@ -227,6 +230,29 @@ fun CatalogScreen(
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
+                    }
+                }
+            }
+
+            if (serverDown) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "No se pudo conectar con el servidor. Revisa que Spring Boot esté encendido.",
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        TextButton(onClick = { retryCount++ }) {
+                            Text("Reintentar")
+                        }
                     }
                 }
             }

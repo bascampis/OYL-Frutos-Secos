@@ -55,11 +55,12 @@ class CatalogRepositoryTest {
         coVerify { dao.saveProducts(match { it.single().id == "OY009" && it.single().stock == 4 }) }
     }
 
-    @Test fun syncFromServer_fallsBackToLocalSeedWhenServerIsDown() = runTest {
+    @Test fun syncFromServer_returnsFalseAndDoesNotSeedWhenServerIsDown() = runTest {
         coEvery { remote.products() } returns down
         coEvery { dao.productCount() } returns 0
         assertFalse(repo.syncFromServer())
-        coVerify { dao.seedProducts(any()) }
+        coVerify(exactly = 0) { dao.seedProducts(any()) }
+        coVerify(exactly = 0) { dao.saveProducts(any()) }
     }
 
     @Test fun cartAndClearCartAndUpsert() = runTest {
@@ -91,16 +92,16 @@ class CatalogRepositoryTest {
         coVerify(exactly = 0) { dao.saveProducts(any()) }
     }
 
-    @Test fun adjustStock_offlineAppliesLocallyAndNeverGoesBelowZero() = runTest {
+    @Test fun adjustStock_serverDownChangesNothing() = runTest {
         coEvery { dao.getProduct("OY001") } returns StoreFixture.entity(stock = 10)
         coEvery { remote.adjustStock(any(), any()) } returns down
-        assertTrue(repo.adjustStock("OY001", -50))
-        coVerify { dao.saveProducts(match { it.single().stock == 0 }) }
+        assertFalse(repo.adjustStock("OY001", -50))
+        coVerify(exactly = 0) { dao.saveProducts(any()) }
     }
 
     @Test fun adjustStock_noChangeReturnsFalse() = runTest {
         coEvery { dao.getProduct("OY001") } returns StoreFixture.entity(stock = 10)
-        coEvery { remote.adjustStock(any(), any()) } returns down
+        coEvery { remote.adjustStock(any(), any()) } returns Result.success(StoreFixture.product(stock = 10))
         assertFalse(repo.adjustStock("OY001", 0))
     }
 

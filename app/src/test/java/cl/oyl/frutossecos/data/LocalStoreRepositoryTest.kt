@@ -46,12 +46,12 @@ class LocalStoreRepositoryTest {
         coVerify { f.catalog.saveProducts(any()) }
     }
 
-    @Test fun products_usesLocalCopyWhenServerIsDown() = runTest {
+    @Test fun products_failsWhenServerIsDown() = runTest {
         coEvery { f.remote.products() } returns down
-        coEvery { f.catalog.productCount() } returns 6
         coEvery { f.catalog.productList() } returns listOf(entity())
-        assertEquals(1, f.repo.products().size)
+        expectServerDown { f.repo.products() }
         coVerify(exactly = 0) { f.catalog.saveProducts(any()) }
+        coVerify(exactly = 0) { f.catalog.seedProducts(any()) }
     }
 
     // ---------- saveProduct ----------
@@ -75,10 +75,11 @@ class LocalStoreRepositoryTest {
         expectRejection("Ya existe") { f.repo.saveProduct(input()) }
     }
 
-    @Test fun saveProduct_savesLocallyKeepingStockWhenServerIsDown() = runTest {
+    @Test fun saveProduct_failsAndSavesNothingWhenServerIsDown() = runTest {
         coEvery { f.remote.saveProduct(any()) } returns down
         coEvery { f.catalog.getProduct("OY100") } returns entity("OY100", stock = 5)
-        assertEquals(5, f.repo.saveProduct(input(stock = 50, image = " https://picsum.photos/200 ")).stock)
+        expectServerDown { f.repo.saveProduct(input(stock = 50, image = " https://picsum.photos/200 ")) }
+        coVerify(exactly = 0) { f.catalog.saveProducts(any()) }
     }
 
     // ---------- adjustStock ----------
@@ -88,16 +89,11 @@ class LocalStoreRepositoryTest {
         assertEquals(12, f.repo.adjustStock("OY001", StockDeltaDto(2)).stock)
     }
 
-    @Test fun adjustStock_computesLocallyWhenServerIsDown() = runTest {
+    @Test fun adjustStock_failsAndChangesNothingWhenServerIsDown() = runTest {
         coEvery { f.remote.adjustStock(any(), any()) } returns down
         coEvery { f.catalog.getProduct("OY001") } returns entity(stock = 10)
-        assertEquals(15, f.repo.adjustStock("OY001", StockDeltaDto(5)).stock)
-    }
-
-    @Test fun adjustStock_rejectsNegativeStock() = runTest {
-        coEvery { f.remote.adjustStock(any(), any()) } returns down
-        coEvery { f.catalog.getProduct("OY001") } returns entity(stock = 3)
-        expectRejection("El movimiento produce un stock inválido.") { f.repo.adjustStock("OY001", StockDeltaDto(-5)) }
+        expectServerDown { f.repo.adjustStock("OY001", StockDeltaDto(5)) }
+        coVerify(exactly = 0) { f.catalog.saveProducts(any()) }
     }
 
     @Test fun adjustStock_showsServerRejection() = runTest {
@@ -107,7 +103,7 @@ class LocalStoreRepositoryTest {
 
     @Test(expected = IllegalStateException::class)
     fun adjustStock_failsWhenTheProductDoesNotExist() = runTest {
-        coEvery { f.remote.adjustStock(any(), any()) } returns down
+        coEvery { f.remote.adjustStock(any(), any()) } returns Result.success(product("X", stock = 5))
         coEvery { f.catalog.getProduct("X") } returns null
         f.repo.adjustStock("X", StockDeltaDto(1))
         Unit
@@ -137,33 +133,12 @@ class LocalStoreRepositoryTest {
         coVerify(exactly = 0) { f.orders.save(any()) }
     }
 
-    @Test fun order_isSavedLocallyWhenServerIsDown() = runTest {
+    @Test fun order_failsAndSavesNothingWhenServerIsDown() = runTest {
         coEvery { f.remote.placeOrder(any()) } returns down
         coEvery { f.catalog.getProduct("OY001") } returns entity(stock = 10, price = 1000)
-        val result = f.repo.order(request(3))
-        assertEquals(3000, result.total)
-        assertEquals("Pendiente de Validación", result.status)
-        coVerify { f.orders.save(any()) }
-        coVerify { f.catalog.clearCart("cliente") }
-    }
-
-    @Test fun order_localValidationsWhenServerIsDown() = runTest {
-        coEvery { f.remote.placeOrder(any()) } returns down
-        coEvery { f.catalog.getProduct("OY001") } returns entity(stock = 1)
-        expectRejection("Stock insuficiente para Almendras.") { f.repo.order(request(5)) }
-        coEvery { f.catalog.getProduct("OY001") } returns entity(stock = 10, active = false)
-        expectRejection("Almendras ya no está disponible.") { f.repo.order(request(1)) }
-        coEvery { f.catalog.getProduct("OY001") } returns entity(stock = 10, price = 0)
-        expectRejection("Precio inválido para Almendras.") { f.repo.order(request(1)) }
-        expectRejection("La cantidad debe ser mayor que cero.") { f.repo.order(request(0)) }
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun order_localFailsWhenProductDoesNotExist() = runTest {
-        coEvery { f.remote.placeOrder(any()) } returns down
-        coEvery { f.catalog.getProduct("OY001") } returns null
-        f.repo.order(request())
-        Unit
+        expectServerDown { f.repo.order(request(3)) }
+        coVerify(exactly = 0) { f.orders.save(any()) }
+        coVerify(exactly = 0) { f.catalog.clearCart(any()) }
     }
 
     // ---------- orders / allOrders ----------
@@ -173,10 +148,10 @@ class LocalStoreRepositoryTest {
         coVerify(exactly = 2) { f.orders.save(any()) }
     }
 
-    @Test fun orders_usesRoomWhenServerIsDown() = runTest {
+    @Test fun orders_failsInsteadOfUsingRoomWhenServerIsDown() = runTest {
         coEvery { f.remote.ordersOf("cliente") } returns down
         coEvery { f.orders.byOwner("cliente") } returns listOf(entityOf(order("local")))
-        assertEquals("local", f.repo.orders("cliente").single().id)
+        expectServerDown { f.repo.orders("cliente") }
     }
 
     @Test fun allOrders_serverAndLocal() = runTest {
@@ -184,10 +159,10 @@ class LocalStoreRepositoryTest {
         assertEquals("a", f.repo.allOrders().single().id)
     }
 
-    @Test fun allOrders_usesRoomWhenServerIsDown() = runTest {
+    @Test fun allOrders_failsInsteadOfUsingRoomWhenServerIsDown() = runTest {
         coEvery { f.remote.allOrders() } returns down
         coEvery { f.orders.all() } returns listOf(entityOf(order("x")), entityOf(order("y")))
-        assertEquals(2, f.repo.allOrders().size)
+        expectServerDown { f.repo.allOrders() }
     }
 
     // ---------- setStatus ----------
@@ -202,24 +177,11 @@ class LocalStoreRepositoryTest {
         expectRejection("Estado no permitido") { f.repo.setStatus("o1", OrderStatusDto("X")) }
     }
 
-    @Test fun setStatus_advancesLocallyWhenServerIsDown() = runTest {
+    @Test fun setStatus_failsAndChangesNothingWhenServerIsDown() = runTest {
         coEvery { f.remote.setOrderStatus(any(), any()) } returns down
         coEvery { f.orders.byId("o1") } returns entityOf(order())
-        assertEquals("Confirmado", f.repo.setStatus("o1", OrderStatusDto("Confirmado")).status)
-    }
-
-    @Test fun setStatus_rejectsSkippingStatesLocally() = runTest {
-        coEvery { f.remote.setOrderStatus(any(), any()) } returns down
-        coEvery { f.orders.byId("o1") } returns entityOf(order())
-        expectRejection("Cambio de estado no permitido.") { f.repo.setStatus("o1", OrderStatusDto("Entregado")) }
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun setStatus_failsWhenOrderDoesNotExist() = runTest {
-        coEvery { f.remote.setOrderStatus(any(), any()) } returns down
-        coEvery { f.orders.byId("zzz") } returns null
-        f.repo.setStatus("zzz", OrderStatusDto("Confirmado"))
-        Unit
+        expectServerDown { f.repo.setStatus("o1", OrderStatusDto("Confirmado")) }
+        coVerify(exactly = 0) { f.orders.save(any()) }
     }
 
     // ---------- deleteProduct / cancelOrder ----------
@@ -268,12 +230,11 @@ class LocalStoreRepositoryTest {
         Unit
     }
 
-    @Test fun cancelOrder_workOfflineToo() = runTest {
+    @Test fun cancelOrder_failsAndKeepsTheOrderWhenServerIsDown() = runTest {
         coEvery { f.orders.byId("o1") } returns entityOf(order())
         coEvery { f.remote.cancelOrder(any()) } returns down
         coEvery { f.catalog.getProduct("OY001") } returns null
-        f.repo.cancelOrder("o1")
-        assertTrue(true)
-        coVerify { f.orders.delete("o1") }
+        expectServerDown { f.repo.cancelOrder("o1") }
+        coVerify(exactly = 0) { f.orders.delete(any()) }
     }
 }

@@ -3,7 +3,6 @@ package cl.oyl.frutossecos.data.repository
 import cl.oyl.frutossecos.data.local.CartItemEntity
 import cl.oyl.frutossecos.data.local.CatalogDao
 import cl.oyl.frutossecos.data.local.ProductEntity
-import cl.oyl.frutossecos.data.remote.ApiException
 import cl.oyl.frutossecos.data.remote.RemoteRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -92,15 +91,11 @@ class CatalogRepository(
 
   /**
   * Descarga el catálogo desde catalog-service (Spring Boot) y actualiza la copia local en Room.
-  * Devuelve false si el servidor no responde; en ese caso se usa lo que ya hay en Room.
+  * Devuelve false si el servidor no responde; en ese caso no se siembran productos locales y la
+  * pantalla debe avisar que no hay conexión con el servidor.
   */
  suspend fun syncFromServer(): Boolean {
-  val list = remote.products().getOrNull()
-
-  if (list == null) {
-   refreshLocalCatalog()
-   return false
-  }
+  val list = remote.products().getOrNull() ?: return false
 
   dao.saveProducts(
    list.map {
@@ -127,14 +122,9 @@ class CatalogRepository(
  suspend fun adjustStock(productId: String, delta: Int): Boolean {
   val p = dao.getProduct(productId) ?: return false
 
-  // Primero el microservicio; si está apagado, se ajusta solo en Room.
+  // El microservicio decide el stock. Si está apagado o rechaza el cambio, no se modifica nada.
   val result = remote.adjustStock(productId, delta)
-  val failure = result.exceptionOrNull()
-
-  if (failure is ApiException) return false
-
-  val target = result.getOrNull()?.stock
-   ?: (p.stock + delta).coerceAtLeast(0)
+  val target = result.getOrNull()?.stock ?: return false
 
   if (target == p.stock) return false
   dao.saveProducts(listOf(p.copy(stock = target)))

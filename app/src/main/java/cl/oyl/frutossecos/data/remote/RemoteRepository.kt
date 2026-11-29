@@ -84,3 +84,14 @@ internal fun httpMessage(e: HttpException): String {
     } catch (_: Exception) { null }
     return parsed?.takeIf { it.isNotBlank() } ?: "Error del servidor (${e.code()})"
 }
+
+/**
+ * Mensaje para mostrar en pantalla: el de "no hay conexión con el servidor" o el rechazo del servidor
+ * (ambos ya vienen en español); para cualquier otro error se usa [default].
+ */
+fun Throwable.userMessage(default: String): String =
+    if (this is ServerUnavailableException || this is IllegalArgumentException) {
+        message?.takeIf { it.isNotBlank() } ?: default
+    } else {
+        default
+    }

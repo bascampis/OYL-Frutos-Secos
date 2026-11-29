@@ -61,10 +61,17 @@ class StoreViewModelsTest {
         assertFalse(vm.loading)
     }
 
+    @Test fun pm_loadShowsServerErrorWhenBackendIsDown() {
+        // setUp deja el servidor caído: no se cargan productos de Room, se muestra el error de conexión.
+        val vm = ProductManagementViewModel()
+        assertEquals("sin conexión", vm.message)
+    }
+
     @Test fun pm_loadFailureShowsMessage() {
+        coEvery { f.remote.products() } returns Result.success(listOf(product("OY001", stock = 10)))
         coEvery { f.catalog.productList() } throws RuntimeException("db")
         val vm = ProductManagementViewModel()
-        assertEquals("No se pudieron cargar los productos locales.", vm.message)
+        assertEquals("No se pudieron cargar los productos.", vm.message)
     }
 
     @Test fun pm_openCreateOpenEditAndClose() {
@@ -112,31 +119,45 @@ class StoreViewModelsTest {
 
     @Test fun pm_createProduct() {
         val vm = pm()
+        // El servidor acepta y devuelve el producto creado.
+        coEvery { f.remote.saveProduct(any()) } returns Result.success(product("OY500", stock = 0))
         coEvery { f.catalog.getProduct("OY500") } returns null
         fillNew(vm)
         vm.save()
         assertFalse(vm.dialogOpen)
-        assertEquals("Producto creado en el celular.", vm.message)
+        assertEquals("Producto creado en el servidor.", vm.message)
         assertFalse(vm.saving)
+    }
+
+    @Test fun pm_createProductWithBackendDownShowsErrorAndKeepsDialogOpen() {
+        val vm = pm() // en pm() el servidor rechaza el guardado con "sin conexión"
+        coEvery { f.catalog.getProduct("OY500") } returns null
+        fillNew(vm)
+        vm.save()
+        assertTrue(vm.dialogOpen)
+        assertTrue(vm.formError.isNotBlank())
+        coVerify(exactly = 0) { f.catalog.saveProducts(match { list -> list.any { it.id == "OY500" } }) }
     }
 
     @Test fun pm_editProduct() {
         val vm = pm()
+        coEvery { f.remote.saveProduct(any()) } returns Result.success(product("OY001", stock = 10))
         vm.openEdit(product("OY001"))
         vm.updateField("price", "3000")
         vm.save()
-        assertEquals("Producto actualizado en el celular.", vm.message)
+        assertEquals("Producto actualizado en el servidor.", vm.message)
     }
 
     @Test fun pm_editMissingProductShowsFormError() {
         val vm = pm()
         vm.openEdit(product("ZZZ"))
         vm.save()
-        assertEquals("No se pudo guardar el producto local.", vm.formError)
+        assertEquals("No se pudo guardar el producto.", vm.formError)
     }
 
     @Test fun pm_toggleActiveBothWays() {
         val vm = pm()
+        coEvery { f.remote.saveProduct(any()) } returns Result.success(product("OY001", stock = 10))
         vm.toggleActive(product("OY001"))
         assertEquals("Producto desactivado.", vm.message)
         coEvery { f.catalog.productList() } returns listOf(entity("OY001", active = false))

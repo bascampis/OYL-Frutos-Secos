@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import cl.oyl.frutossecos.data.model.LocalOrder
 import cl.oyl.frutossecos.data.model.OrderStatusDto
+import cl.oyl.frutossecos.data.remote.userMessage
 import cl.oyl.frutossecos.data.repository.LocalStore
 import cl.oyl.frutossecos.domain.checkout.formatOrderDate
 import cl.oyl.frutossecos.ui.components.OylBottomBar
@@ -73,8 +74,9 @@ fun OrdersScreen(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            error = "No se pudieron consultar los pedidos locales."
+        } catch (e: Exception) {
+            orders = emptyList()
+            error = e.userMessage("No se pudieron consultar los pedidos.")
         } finally {
             loading = false
         }
@@ -370,9 +372,10 @@ fun OrdersScreen(
                                                                 "Pedido #${updated.id.take(8).uppercase()}: ${updated.status}."
                                                         } catch (e: CancellationException) {
                                                             throw e
-                                                        } catch (_: Exception) {
-                                                            error =
+                                                        } catch (e: Exception) {
+                                                            error = e.userMessage(
                                                                 "No se pudo cambiar el estado. Actualiza la lista y vuelve a intentarlo."
+                                                            )
                                                         } finally {
                                                             updatingId = null
                                                         }

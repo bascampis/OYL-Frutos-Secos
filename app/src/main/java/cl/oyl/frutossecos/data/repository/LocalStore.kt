@@ -9,8 +9,9 @@ import cl.oyl.frutossecos.data.remote.ApiException
 import cl.oyl.frutossecos.data.remote.RemoteRepository
 import cl.oyl.frutossecos.data.remote.ServerUnavailableException
 import com.google.gson.Gson
-import java.time.Instant
-import java.util.UUID
+
+private const val SERVER_DOWN_MESSAGE =
+    "No se pudo conectar con el servidor. Revisa que Spring Boot esté encendido."
 
 object LocalStore {
 
@@ -26,9 +27,10 @@ object LocalStore {
 }
 
 /**
- * Repositorio de la tienda: los microservicios son la fuente de verdad y Room guarda una copia local.
- * - Lecturas: se consulta el servidor y se actualiza Room; si no hay conexión se usa Room.
- * - Escrituras: se envían primero al servidor; si está apagado, se aplican solo en Room.
+ * Repositorio de la tienda: los microservicios son la única fuente de verdad y Room solo guarda una copia.
+ * - Lecturas: se consulta el servidor y se actualiza Room; si no hay conexión, la operación falla
+ *   con [ServerUnavailableException] (no se muestran datos de Room).
+ * - Escrituras: se envían al servidor; si está apagado, la operación falla y no se guarda nada.
  * - Si el servidor rechaza la operación (stock insuficiente, datos inválidos), se muestra su mensaje.
  */
 class LocalStoreRepository(
@@ -37,30 +39,37 @@ class LocalStoreRepository(
 ) {
     private val gson = Gson()
 
-    // Evita esperar timeouts en cada llamada cuando el servidor está apagado.
+    // Evita esperar timeouts en llamadas seguidas cuando el servidor está apagado (ventana corta,
+    // para que al levantar el backend la app responda de inmediato).
     private var downUntil = 0L
     private var nextCatalogSyncAt = 0L
 
     private suspend fun <T> remoteCall(block: suspend () -> Result<T>): Result<T> {
         if (System.currentTimeMillis() < downUntil) {
-            return Result.failure(ServerUnavailableException("Servidor no disponible"))
+            return Result.failure(ServerUnavailableException(SERVER_DOWN_MESSAGE))
         }
         val result = block()
         if (result.exceptionOrNull() is ServerUnavailableException) {
-            downUntil = System.currentTimeMillis() + 15_000
+            downUntil = System.currentTimeMillis() + 1_500
         }
         return result
     }
 
-    /** El servidor rechazó la operación: se propaga su mensaje. Si no hay conexión, devuelve null. */
+    /**
+     * Convierte un fallo en el error que verá la pantalla: si no hay conexión se conserva
+     * [ServerUnavailableException]; si el servidor rechazó la operación, se propaga su mensaje.
+     * Devuelve null si la llamada fue exitosa.
+     */
     private fun <T> Result<T>.rejectionOrNull(): Exception? {
         val failure = exceptionOrNull() ?: return null
-        return if (failure is ServerUnavailableException) null else IllegalArgumentException(failure.message)
+        return if (failure is ServerUnavailableException) failure else IllegalArgumentException(failure.message)
     }
 
     private suspend fun syncProducts() {
         if (System.currentTimeMillis() < nextCatalogSyncAt) return
-        val list = remoteCall { remote.products() }.getOrNull() ?: return
+        val result = remoteCall { remote.products() }
+        result.rejectionOrNull()?.let { throw it }
+        val list = result.getOrThrow()
         nextCatalogSyncAt = System.currentTimeMillis() + 3_000
         catalog.saveProducts(list.map { it.toEntity() })
     }
@@ -74,9 +83,8 @@ class LocalStoreRepository(
     suspend fun products(): List<LocalProduct> {
         syncProducts()
 
+        // Los productos vienen del servidor (catalog-service ya los siembra con data.sql).
         return database.withTransaction {
-            CatalogRepository(catalog).seedDemoProducts()
-
             catalog.productList().map {
                 it.toModel()
             }
@@ -186,13 +194,8 @@ class LocalStoreRepository(
         val remoteResult = remoteCall { remote.placeOrder(request) }
         remoteResult.rejectionOrNull()?.let { throw it }
 
-        val serverOrder = remoteResult.getOrNull()
-        return if (serverOrder != null) {
-            saveServerOrder(serverOrder)
-        } else {
-            // Sin conexión: se registra solo en Room.
-            localOrder(request)
-        }
+        // Sin conexión ya se lanzó el error arriba: un pedido solo existe si el servidor lo registró.
+        return saveServerOrder(remoteResult.getOrThrow())
     }
 
     private suspend fun saveServerOrder(order: LocalOrder): LocalOrder {
@@ -211,94 +214,6 @@ class LocalStoreRepository(
 
             ordersDao.save(order.toEntity())
             catalog.clearCart(order.clientAlias)
-
-            order
-        }
-    }
-
-    private suspend fun localOrder(
-        request: LocalOrderRequest
-    ): LocalOrder {
-        return database.withTransaction {
-            require(request.clientAlias.isNotBlank()) {
-                "Inicia sesión para comprar."
-            }
-
-            require(request.items.isNotEmpty()) {
-                "El carrito está vacío."
-            }
-
-            val quantities = linkedMapOf<String, Long>()
-
-            request.items.forEach { item ->
-                require(item.quantity > 0) {
-                    "La cantidad debe ser mayor que cero."
-                }
-
-                quantities[item.productId] =
-                    (quantities[item.productId] ?: 0L) +
-                            item.quantity.toLong()
-            }
-
-            var total = 0L
-
-            val lines = quantities.entries.mapIndexed {
-                    index, entry ->
-
-                val productId = entry.key
-                val quantity = entry.value
-
-                val product = catalog.getProduct(productId)
-                    ?: error("Producto $productId no encontrado.")
-
-                require(product.active) {
-                    "${product.name} ya no está disponible."
-                }
-
-                require(quantity <= product.stock.toLong()) {
-                    "Stock insuficiente para ${product.name}."
-                }
-
-                require(product.price > 0) {
-                    "Precio inválido para ${product.name}."
-                }
-
-                total += product.price.toLong() * quantity
-
-                require(total <= Int.MAX_VALUE.toLong()) {
-                    "El total supera el máximo permitido."
-                }
-
-                catalog.saveProducts(
-                    listOf(
-                        product.copy(
-                            stock = product.stock - quantity.toInt()
-                        )
-                    )
-                )
-
-                LocalOrderLine(
-                    id = index.toLong(),
-                    productId = product.id,
-                    productName = product.name,
-                    quantity = quantity.toInt(),
-                    unitPrice = product.price
-                )
-            }
-
-            val order = LocalOrder(
-                id = UUID.randomUUID().toString(),
-                clientAlias = request.clientAlias,
-                createdAt = Instant.now().toString(),
-                total = total.toInt(),
-                status = "Pendiente de Validación",
-                fulfillment = request.fulfillment,
-                lines = lines
-            )
-
-            ordersDao.save(order.toEntity())
-
-            catalog.clearCart(request.clientAlias)
 
             order
         }
@@ -326,8 +241,9 @@ class LocalStoreRepository(
         }
 
         val failure = remoteCall { remote.cancelOrder(id) }.exceptionOrNull()
-        if (failure is ApiException && failure.code != 404) {
-            throw IllegalArgumentException(failure.message)
+        // 404: el servidor ya no tenía el pedido; basta con quitarlo de Room. Sin conexión no se cancela.
+        if (failure != null && !(failure is ApiException && failure.code == 404)) {
+            throw if (failure is ServerUnavailableException) failure else IllegalArgumentException(failure.message)
         }
 
         database.withTransaction {
@@ -344,25 +260,17 @@ class LocalStoreRepository(
     }
 
     suspend fun allOrders(): List<LocalOrder> {
-        remoteCall { remote.allOrders() }.getOrNull()?.let { list ->
-            cacheOrders(list)
-            return list
-        }
+        val result = remoteCall { remote.allOrders() }
+        result.rejectionOrNull()?.let { throw it }
 
-        return ordersDao.all().map {
-            it.toModel()
-        }
+        return result.getOrThrow().also { cacheOrders(it) }
     }
 
     suspend fun orders(alias: String): List<LocalOrder> {
-        remoteCall { remote.ordersOf(alias) }.getOrNull()?.let { list ->
-            cacheOrders(list)
-            return list
-        }
+        val result = remoteCall { remote.ordersOf(alias) }
+        result.rejectionOrNull()?.let { throw it }
 
-        return ordersDao.byOwner(alias).map {
-            it.toModel()
-        }
+        return result.getOrThrow().also { cacheOrders(it) }
     }
 
     private suspend fun cacheOrders(list: List<LocalOrder>) {
@@ -376,37 +284,10 @@ class LocalStoreRepository(
         val remoteResult = remoteCall { remote.setOrderStatus(id, value.status) }
         remoteResult.rejectionOrNull()?.let { throw it }
 
-        remoteResult.getOrNull()?.let { updated ->
-            ordersDao.save(updated.toEntity())
-            return updated
-        }
-
-        return database.withTransaction {
-            val current = ordersDao.byId(id)?.toModel()
-                ?: error("Pedido no encontrado.")
-
-            val nextStatus = when (current.status) {
-                "Pendiente de Validación" -> "Confirmado"
-                "Confirmado" -> "Preparado"
-                "Preparado" -> "Entregado"
-                else -> null
-            }
-
-            require(
-                value.status == current.status ||
-                        value.status == nextStatus
-            ) {
-                "Cambio de estado no permitido."
-            }
-
-            val updated = current.copy(
-                status = value.status
-            )
-
-            ordersDao.save(updated.toEntity())
-
-            updated
-        }
+        // El servidor valida y aplica el cambio de estado; Room solo guarda la copia.
+        val updated = remoteResult.getOrThrow()
+        ordersDao.save(updated.toEntity())
+        return updated
     }
 
     private fun ProductEntity.toModel(): LocalProduct {

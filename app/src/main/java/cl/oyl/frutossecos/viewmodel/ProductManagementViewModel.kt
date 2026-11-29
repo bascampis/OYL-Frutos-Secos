@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cl.oyl.frutossecos.data.model.LocalProduct
 import cl.oyl.frutossecos.data.model.ProductInputDto
+import cl.oyl.frutossecos.data.remote.userMessage
 import cl.oyl.frutossecos.data.repository.LocalStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -137,9 +138,9 @@ class ProductManagementViewModel : ViewModel() {
                 products = repository.products()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 message =
-                    "No se pudieron cargar los productos locales."
+                    e.userMessage("No se pudieron cargar los productos.")
             } finally {
                 loading = false
             }
@@ -297,17 +298,17 @@ class ProductManagementViewModel : ViewModel() {
                 dialogOpen = false
 
                 message = if (wasEditing) {
-                    "Producto actualizado en el celular."
+                    "Producto actualizado en el servidor."
                 } else {
-                    "Producto creado en el celular."
+                    "Producto creado en el servidor."
                 }
 
                 reloadAfterSave()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 formError =
-                    "No se pudo guardar el producto local."
+                    e.userMessage("No se pudo guardar el producto.")
             } finally {
                 saving = false
             }
@@ -349,9 +350,9 @@ class ProductManagementViewModel : ViewModel() {
                 reloadAfterSave()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 message =
-                    "No se pudo cambiar el estado del producto."
+                    e.userMessage("No se pudo cambiar el estado del producto.")
             } finally {
                 saving = false
             }

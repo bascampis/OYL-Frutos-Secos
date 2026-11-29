@@ -1,21 +1,17 @@
 package cl.oyl.frutossecos.data.repository
 
-import android.util.Base64
 import cl.oyl.frutossecos.data.local.*
 import cl.oyl.frutossecos.data.remote.RegisterBody
 import cl.oyl.frutossecos.data.remote.RemoteRepository
 import cl.oyl.frutossecos.data.remote.RemoteUser
 import cl.oyl.frutossecos.data.remote.ServerUnavailableException
 import cl.oyl.frutossecos.domain.model.*
-import java.security.MessageDigest
-import java.security.SecureRandom
 
-/** Solo MVP local. Hash SHA-256 con sal para demo; no equivale a autenticación de producción. */
+/** Autenticación contra user-service. Room solo guarda una copia del perfil (sin contraseñas). */
 class LocalAuthRepository(
  private val dao: ClientDao,
  private val remote: RemoteRepository = RemoteRepository()
 ): AuthRepository {
- private val demo = DemoAuthRepository()
 
  // Usuario devuelto por user-service. El cliente demo conserva el alias "cliente" que usa la app.
  private fun RemoteUser.toDemoUser(): DemoUser {
@@ -28,39 +24,39 @@ class LocalAuthRepository(
  }
 
  override suspend fun signIn(role: UserRole, alias: String, password: String): DemoUser? {
-  // 1) user-service (Spring Boot). Si está apagado o no reconoce al usuario, se usa Room como antes.
-  val remoteUser = remote.login(alias.trim().lowercase(), password).getOrNull()
-  if (remoteUser != null) {
-   val user = remoteUser.toDemoUser()
-   if (user.alias != "cliente" && user.alias != "admin@admin.cl" && dao.byAlias(user.alias) == null) {
-    dao.add(ClientEntity(user.alias, user.displayName, remoteUser.email, remoteUser.phone.orEmpty(),
-     remoteUser.address.orEmpty(), "", ""))
-   }
-   return user
-  }
+  // user-service (Spring Boot) es la única fuente de verdad para iniciar sesión.
+  val result = remote.login(alias.trim().lowercase(), password)
+  val failure = result.exceptionOrNull()
 
-  demo.signIn(role, alias, password)?.let { return it }
-  val key = alias.trim().lowercase()
-  val client = dao.byAlias(key) ?: dao.byEmail(key) ?: return null
-  if (!MessageDigest.isEqual(digest(client.salt, password).toByteArray(), client.hash.toByteArray())) return null
-  return DemoUser(client.alias, client.name, UserRole.CLIENTE)
+  // Servidor apagado o inalcanzable: no se puede iniciar sesión (sin respaldo en Room ni cuentas demo).
+  if (failure is ServerUnavailableException) throw failure
+
+  // Credenciales inválidas (401) u otro rechazo del servidor.
+  val remoteUser = result.getOrNull() ?: return null
+
+  val user = remoteUser.toDemoUser()
+  // Room solo guarda una copia del perfil (teléfono, dirección); nunca contraseñas.
+  if (user.alias != "cliente" && user.alias != "admin@admin.cl" && dao.byAlias(user.alias) == null) {
+   dao.add(ClientEntity(user.alias, user.displayName, remoteUser.email, remoteUser.phone.orEmpty(),
+    remoteUser.address.orEmpty(), "", ""))
+  }
+  return user
  }
  suspend fun register(name: String, alias: String, email: String, phone: String, address: String, password: String): DemoUser {
   val key = alias.trim().lowercase()
   val mail = email.trim().lowercase()
   require(key !in listOf("cliente", "admin") && mail !in listOf("admin@admin.cl", "cliente@cliente.cl")) { "Ese correo no está disponible." }
-  require(dao.byAlias(key) == null && dao.byEmail(mail) == null) { "Ese correo ya está registrado." }
-  val salt = ByteArray(24).also { SecureRandom().nextBytes(it) }
-  val encoded = Base64.encodeToString(salt, Base64.NO_WRAP)
 
-  // Se registra primero en user-service; si el servidor lo rechaza, se muestra su mensaje.
+  // Se registra en user-service. Si está apagado no se registra nada; si lo rechaza, se muestra su mensaje.
   val remoteResult = remote.register(RegisterBody(name.trim(), mail, phone.trim(), address.trim(), password))
   val failure = remoteResult.exceptionOrNull()
-  if (failure != null && failure !is ServerUnavailableException) {
-   throw IllegalArgumentException(failure.message)
-  }
+  if (failure is ServerUnavailableException) throw failure
+  if (failure != null) throw IllegalArgumentException(failure.message)
 
-  dao.add(ClientEntity(key, name.trim(), mail, phone.trim(), address.trim(), encoded, digest(encoded, password)))
+  // Room solo guarda una copia del perfil; la contraseña vive únicamente en el servidor.
+  if (dao.byAlias(key) == null) {
+   dao.add(ClientEntity(key, name.trim(), mail, phone.trim(), address.trim(), "", ""))
+  }
   return DemoUser(key, name.trim(), UserRole.CLIENTE)
  }
 
@@ -86,7 +82,4 @@ class LocalAuthRepository(
   require(other == null || other.alias == key) { "Ese correo ya está registrado." }
   dao.updateContact(key, name.trim(), mail, phone.trim())
  }
-
- private fun digest(salt: String, password: String): String =
-  Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest((salt + ":" + password).toByteArray()), Base64.NO_WRAP)
 }
