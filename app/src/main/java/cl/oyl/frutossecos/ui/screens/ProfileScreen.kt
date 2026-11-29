@@ -1,6 +1,8 @@
 package cl.oyl.frutossecos.ui.screens
 
 import android.Manifest
+import android.util.Log
+import android.widget.Toast
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -36,6 +38,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.navigation.NavController
 import cl.oyl.frutossecos.OylApplication
 import cl.oyl.frutossecos.data.local.UserAvatarEntity
+import cl.oyl.frutossecos.data.remote.UserPhotoRemote
 import cl.oyl.frutossecos.domain.model.DemoUser
 import cl.oyl.frutossecos.domain.model.UserRole
 import cl.oyl.frutossecos.ui.components.AddressSheet
@@ -47,6 +50,8 @@ import cl.oyl.frutossecos.ui.components.SupportSheet
 import cl.oyl.frutossecos.ui.components.saveAvatarPhoto
 import cl.oyl.frutossecos.ui.theme.OylGreen
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import cl.oyl.frutossecos.data.local.ClientEntity
 import cl.oyl.frutossecos.ui.components.EditProfileSheet
 
@@ -95,6 +100,31 @@ fun ProfileScreen(
         profile = try { app.authRepository.getProfile(user.alias) } catch (_: Exception) { null }
     }
     val savedAddress = profile?.address.orEmpty()
+    // El backend identifica al usuario por su correo; no usar un ID fijo.
+    val userEmail = profile?.email?.takeIf { it.isNotBlank() } ?: user.alias
+
+    // Cada vez que entramos al perfil, recuperamos la foto desde Spring Boot.
+    // Se copia al almacenamiento local únicamente para que AvatarView la dibuje.
+    LaunchedEffect(userEmail) {
+        try {
+            val photo = UserPhotoRemote.downloadPhoto(userEmail)
+            if (photo != null) {
+                val path = withContext(Dispatchers.IO) {
+                    saveAvatarPhoto(context, user.alias, photo)
+                }
+                avatarDao.save(
+                    UserAvatarEntity(
+                        alias = user.alias,
+                        avatarId = avatar?.avatarId ?: 2,
+                        photoPath = path
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            // La imagen local puede verse en caché, pero no hay conexión al backend.
+            Log.w("OYL-Profile", "No se pudo descargar la foto del backend", e)
+        }
+    }
 
     val preferences = remember(context.applicationContext) {
         context.applicationContext.getSharedPreferences(
@@ -480,23 +510,38 @@ fun ProfileScreen(
                 showAvatarPicker = false
             },
             onPhotoTaken = { bitmap ->
-                val path = saveAvatarPhoto(
-                    context,
-                    user.alias,
-                    bitmap
-                )
-
                 scope.launch {
-                    avatarDao.save(
-                        UserAvatarEntity(
-                            alias = user.alias,
-                            avatarId = avatar?.avatarId ?: 2,
-                            photoPath = path
-                        )
-                    )
-                }
+                    try {
+                        // Primero guardamos de verdad en Spring Boot.
+                        UserPhotoRemote.uploadPhoto(userEmail, bitmap)
 
-                showAvatarPicker = false
+                        // Luego mantenemos una copia local para el AvatarView actual.
+                        val path = withContext(Dispatchers.IO) {
+                            saveAvatarPhoto(context, user.alias, bitmap)
+                        }
+                        avatarDao.save(
+                            UserAvatarEntity(
+                                alias = user.alias,
+                                avatarId = avatar?.avatarId ?: 2,
+                                photoPath = path
+                            )
+                        )
+                        Toast.makeText(
+                            context,
+                            "Foto guardada en el backend",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } catch (e: Exception) {
+                        Log.e("OYL-Profile", "No se pudo subir la foto", e)
+                        Toast.makeText(
+                            context,
+                            e.message ?: "No se pudo subir la foto a Spring Boot",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } finally {
+                        showAvatarPicker = false
+                    }
+                }
             }
         )
     }
