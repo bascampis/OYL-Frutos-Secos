@@ -33,3 +33,4 @@ google-services.json
 backend/data/
 backend/target/
 target/
+microservicios/user-service/data/

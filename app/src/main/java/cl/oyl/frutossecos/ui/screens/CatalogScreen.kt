@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -48,7 +47,6 @@ import cl.oyl.frutossecos.R
 import cl.oyl.frutossecos.ui.components.OylBottomBar
 import cl.oyl.frutossecos.ui.theme.OylGreen
 import cl.oyl.frutossecos.ui.theme.OylMint
-import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -320,18 +318,10 @@ fun CatalogScreen(
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val fallback = painterResource(
-                                id = productImage(product.id)
-                            )
-
-                            AsyncImage(
-                                model = product.imageUrl
-                                    ?.trim()
-                                    ?.takeIf { it.isNotEmpty() },
-                                contentDescription = product.name,
-                                placeholder = fallback,
-                                error = fallback,
-                                fallback = fallback,
+                            ProductImage(
+                                productId = product.id,
+                                imageUrl = product.imageUrl,
+                                description = product.name,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(100.dp)

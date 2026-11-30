@@ -1,6 +1,6 @@
+
 package cl.oyl.frutossecos.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,11 +117,10 @@ fun ProductDetailScreen(
                         containerColor = OylMint
                     )
                 ) {
-                    Image(
-                        painter = painterResource(
-                            id = productImage(product.id)
-                        ),
-                        contentDescription = product.name,
+                    ProductImage(
+                        productId = product.id,
+                        imageUrl = null,
+                        description = product.name,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
