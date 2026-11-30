@@ -101,7 +101,8 @@ fun ProfileScreen(
     }
     val savedAddress = profile?.address.orEmpty()
     // El backend identifica al usuario por su correo; no usar un ID fijo.
-    val userEmail = profile?.email?.takeIf { it.isNotBlank() } ?: user.alias
+    val userEmail = profile?.email?.takeIf { it.isNotBlank() }
+        ?: if (user.alias == "cliente") "cliente@cliente.cl" else user.alias
 
     // Cada vez que entramos al perfil, recuperamos la foto desde Spring Boot.
     // Se copia al almacenamiento local únicamente para que AvatarView la dibuje.
